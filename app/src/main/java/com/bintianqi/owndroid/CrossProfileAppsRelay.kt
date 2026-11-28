@@ -52,6 +52,7 @@ object CrossProfileAppsRelay {
     }
 
     fun intentFilters(userId: Int): List<Pair<IntentFilter, Int>> {
+        if (userId != 10 && userId != 999) return emptyList()
         val toParent = DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED
         val toProfile = DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT
         val filters = mutableListOf(
