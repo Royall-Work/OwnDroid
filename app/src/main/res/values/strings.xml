@@ -451,7 +451,7 @@
     <string name="scanning_users_apps">Scanning apps in the other user…</string>
     <string name="no_existing_apps">No eligible third-party apps were found.</string>
     <string name="apps_from_user">Apps from user %1$d</string>
-    <string name="info_existing_apps_discovery_only">Discovery works with a Profile Owner without affiliation. Android requires a Device Owner or an affiliated Profile Owner to install an existing package silently.</string>
+    <string name="info_existing_apps_discovery_only">Tap Install to open Android Package Installer and confirm adding the app to this user. Grant INSTALL_PACKAGES or use eligible Device Owner / affiliated Profile Owner privileges for direct installation and multi-select.</string>
     <string name="select_all">Select all</string>
     <string name="clear_selection">Clear</string>
     <string name="install_selected">Install selected (%1$d)</string>
@@ -459,6 +459,9 @@
     <string name="retained_by_android">Retained by Android</string>
     <string name="scan_failed">Could not scan all users</string>
     <string name="install_existing_apps_result">Installed: %1$d · Failed: %2$d</string>
+    <string name="package_installer_opened">Opened Android Package Installer for %1$s.</string>
+    <string name="allow_install_unknown_sources">Allow OwnDroid to install unknown apps, then tap Install again.</string>
+    <string name="install_one_at_a_time">Without direct-install privileges, install apps one at a time.</string>
     <string name="keep_after_uninstall">Keep after uninstall</string>
     <string name="search">Search</string>
     <string name="switch_view">Switch view</string>
