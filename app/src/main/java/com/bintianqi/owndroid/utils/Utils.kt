@@ -171,12 +171,16 @@ fun registerPackageRemovedReceiver(
 ): BroadcastReceiver {
     val br = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            callback(intent.data!!.schemeSpecificPart)
+            if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            val packageName = intent.data?.schemeSpecificPart ?: return
+            callback(packageName)
         }
     }
-    val filter = IntentFilter()
-    filter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
-    filter.addDataScheme("package")
+    val filter = IntentFilter().apply {
+        addAction(Intent.ACTION_PACKAGE_REMOVED)
+        addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
+        addDataScheme("package")
+    }
     ctx.registerReceiver(br, filter)
     return br
 }
