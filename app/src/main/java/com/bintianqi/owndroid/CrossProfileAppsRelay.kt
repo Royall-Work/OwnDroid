@@ -54,21 +54,23 @@ object CrossProfileAppsRelay {
 
     fun intentFilters(userId: Int): List<Pair<IntentFilter, Int>> {
         if (userId != 10 && userId != 999) return emptyList()
-        val toParent = DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED
-        val toProfile = DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT
+        // Parent activities resolve intents sent from the managed/XSpace profile.
+        val parentCanResolveManagedIntents = DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED
+        // Managed/XSpace activities resolve intents sent from the parent.
+        val managedCanResolveParentIntents = DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT
         val filters = mutableListOf(
-            createFilter(ACTION_REQUEST_PRIMARY) to toParent,
-            createFilter(ACTION_RESULT_TO_PRIMARY) to toParent
+            createFilter(ACTION_REQUEST_PRIMARY) to parentCanResolveManagedIntents,
+            createFilter(ACTION_RESULT_TO_PRIMARY) to parentCanResolveManagedIntents
         )
         when (userId) {
-            10 -> {
-                filters += createFilter(ACTION_REQUEST_MANAGED) to toProfile
-                filters += createFilter(ACTION_RESULT_TO_MANAGED) to toProfile
-            }
-            999 -> {
-                filters += createFilter(ACTION_REQUEST_XSPACE) to toProfile
-                filters += createFilter(ACTION_RESULT_TO_XSPACE) to toProfile
-            }
+            10 -> filters.addAll(listOf(
+                createFilter(ACTION_REQUEST_MANAGED) to managedCanResolveParentIntents,
+                createFilter(ACTION_RESULT_TO_MANAGED) to managedCanResolveParentIntents
+            ))
+            999 -> filters.addAll(listOf(
+                createFilter(ACTION_REQUEST_XSPACE) to managedCanResolveParentIntents,
+                createFilter(ACTION_RESULT_TO_XSPACE) to managedCanResolveParentIntents
+            ))
         }
         return filters
     }
