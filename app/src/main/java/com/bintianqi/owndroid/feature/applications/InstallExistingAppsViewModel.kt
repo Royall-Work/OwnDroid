@@ -154,7 +154,7 @@ class InstallExistingAppsViewModel(
         } catch (e: InvocationTargetException) {
             throw (e.targetException ?: e)
         }
-        if (result != PackageManager.INSTALL_SUCCEEDED) {
+        if (result != INSTALL_SUCCEEDED) {
             throw IllegalStateException("Package Manager returned install result $result.")
         }
     }
@@ -272,5 +272,6 @@ class InstallExistingAppsViewModel(
     private companion object {
         const val USER_ID_RANGE = 100000
         const val INSTALL_PACKAGES_PERMISSION = "android.permission.INSTALL_PACKAGES"
+        const val INSTALL_SUCCEEDED = 1
     }
 }

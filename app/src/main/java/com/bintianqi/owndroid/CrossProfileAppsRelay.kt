@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Process
 import com.bintianqi.owndroid.feature.applications.ExistingAppsRelayEntry
 import com.bintianqi.owndroid.feature.applications.ExistingAppsRelayResult
+import com.bintianqi.owndroid.feature.work_profile.DynamicIntentFilterApplier
 
 object CrossProfileAppsRelay {
     const val ACTION_REQUEST_PRIMARY = "com.bintianqi.owndroid.action.REQUEST_PRIMARY_APPS"
@@ -27,7 +28,7 @@ object CrossProfileAppsRelay {
     const val EXTRA_INSTALLED = "relay_installed"
     const val EXTRA_ERROR = "relay_error"
     private const val PREFS = "cross_profile_app_relay"
-    private const val FILTERS_CONFIGURED = "filters_configured_v2"
+    private const val FILTERS_CONFIGURED = "filters_configured_v3"
     private const val USER_ID_RANGE = 100000
 
     fun configureComponents(context: Context) {
@@ -82,9 +83,9 @@ object CrossProfileAppsRelay {
         if (!dpm.isProfileOwnerApp(context.packageName)) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(FILTERS_CONFIGURED, false)) return
-        intentFilters(userId).forEach { (filter, direction) ->
-            dpm.addCrossProfileIntentFilter(admin, filter, direction)
-        }
+        val app = context.applicationContext as? MyApplication
+            ?: throw IllegalStateException("OwnDroid application context is unavailable")
+        DynamicIntentFilterApplier.apply(dpm, admin, app.container.dynamicIntentFilterRepo.getAllFilters())
         prefs.edit().putBoolean(FILTERS_CONFIGURED, true).apply()
     }
 
