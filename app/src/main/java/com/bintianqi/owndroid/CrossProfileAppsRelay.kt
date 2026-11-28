@@ -15,27 +15,28 @@ import com.bintianqi.owndroid.feature.applications.ExistingAppsRelayResult
 object CrossProfileAppsRelay {
     const val ACTION_REQUEST_PRIMARY = "com.bintianqi.owndroid.action.REQUEST_PRIMARY_APPS"
     const val ACTION_REQUEST_MANAGED = "com.bintianqi.owndroid.action.REQUEST_MANAGED_APPS"
+    const val ACTION_REQUEST_XSPACE = "com.bintianqi.owndroid.action.REQUEST_XSPACE_APPS"
     const val ACTION_RESULT_TO_MANAGED = "com.bintianqi.owndroid.action.RESULT_TO_MANAGED"
+    const val ACTION_RESULT_TO_XSPACE = "com.bintianqi.owndroid.action.RESULT_TO_XSPACE"
     const val ACTION_RESULT_TO_PRIMARY = "com.bintianqi.owndroid.action.RESULT_TO_PRIMARY"
     const val EXTRA_REQUEST_ID = "relay_request_id"
+    const val EXTRA_REQUEST_USER_ID = "relay_request_user_id"
+    const val EXTRA_SOURCE_USER_ID = "relay_source_user_id"
     const val EXTRA_PACKAGES = "relay_packages"
     const val EXTRA_LABELS = "relay_labels"
     const val EXTRA_INSTALLED = "relay_installed"
     const val EXTRA_ERROR = "relay_error"
     private const val PREFS = "cross_profile_app_relay"
-    private const val FILTERS_CONFIGURED = "filters_configured"
+    private const val FILTERS_CONFIGURED = "filters_configured_v2"
     private const val USER_ID_RANGE = 100000
 
     fun configureComponents(context: Context) {
-        val states = when (Process.myUid() / USER_ID_RANGE) {
-            0 -> listOf(true, false, false, true)
-            10 -> listOf(false, true, true, false)
-            else -> listOf(false, false, false, false)
-        }
-        setComponent(context, PrimaryAppsRequestActivity::class.java, states[0])
-        setComponent(context, ManagedAppsRequestActivity::class.java, states[1])
-        setComponent(context, ManagedAppsResultActivity::class.java, states[2])
-        setComponent(context, PrimaryAppsResultActivity::class.java, states[3])
+        val userId = Process.myUid() / USER_ID_RANGE
+        setComponent(context, PrimaryAppsRequestActivity::class.java, userId == 0)
+        setComponent(context, ManagedAppsRequestActivity::class.java, userId == 10)
+        setComponent(context, XSpaceAppsRequestActivity::class.java, userId == 999)
+        setComponent(context, ManagedAppsResultActivity::class.java, userId == 10 || userId == 999)
+        setComponent(context, PrimaryAppsResultActivity::class.java, userId == 0)
     }
 
     private fun setComponent(context: Context, type: Class<out Activity>, enabled: Boolean) {
@@ -50,35 +51,53 @@ object CrossProfileAppsRelay {
         }
     }
 
-    fun intentFilters(): List<Pair<IntentFilter, Int>> = listOf(
-        createFilter(ACTION_REQUEST_PRIMARY) to DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT,
-        createFilter(ACTION_RESULT_TO_MANAGED) to DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED,
-        createFilter(ACTION_REQUEST_MANAGED) to DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED,
-        createFilter(ACTION_RESULT_TO_PRIMARY) to DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT
-    )
+    fun intentFilters(userId: Int): List<Pair<IntentFilter, Int>> {
+        val toParent = DevicePolicyManager.FLAG_PARENT_CAN_ACCESS_MANAGED
+        val toProfile = DevicePolicyManager.FLAG_MANAGED_CAN_ACCESS_PARENT
+        val filters = mutableListOf(
+            createFilter(ACTION_REQUEST_PRIMARY) to toParent,
+            createFilter(ACTION_RESULT_TO_PRIMARY) to toParent
+        )
+        when (userId) {
+            10 -> {
+                filters += createFilter(ACTION_REQUEST_MANAGED) to toProfile
+                filters += createFilter(ACTION_RESULT_TO_MANAGED) to toProfile
+            }
+            999 -> {
+                filters += createFilter(ACTION_REQUEST_XSPACE) to toProfile
+                filters += createFilter(ACTION_RESULT_TO_XSPACE) to toProfile
+            }
+        }
+        return filters
+    }
 
     private fun createFilter(action: String) = IntentFilter(action).apply {
         addCategory(Intent.CATEGORY_DEFAULT)
     }
 
     fun ensureIntentFilters(context: Context, dpm: DevicePolicyManager, admin: ComponentName) {
-        if (Process.myUid() / USER_ID_RANGE != 10) return
+        val userId = Process.myUid() / USER_ID_RANGE
+        if (userId != 10 && userId != 999) return
+        if (!dpm.isProfileOwnerApp(context.packageName)) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(FILTERS_CONFIGURED, false)) return
-        intentFilters().forEach { (filter, direction) -> dpm.addCrossProfileIntentFilter(admin, filter, direction) }
+        intentFilters(userId).forEach { (filter, direction) ->
+            dpm.addCrossProfileIntentFilter(admin, filter, direction)
+        }
         prefs.edit().putBoolean(FILTERS_CONFIGURED, true).apply()
     }
 
     fun createRequestIntent(context: Context, currentUserId: Int, requestId: String): Intent {
         val action = when (currentUserId) {
-            10 -> ACTION_REQUEST_PRIMARY
             0 -> ACTION_REQUEST_MANAGED
-            else -> throw IllegalArgumentException("Only users 0 and 10 are supported")
+            10, 999 -> ACTION_REQUEST_PRIMARY
+            else -> throw IllegalArgumentException("Only users 0, 10 and 999 are supported")
         }
         return Intent(action).apply {
             setPackage(context.packageName)
             addCategory(Intent.CATEGORY_DEFAULT)
             putExtra(EXTRA_REQUEST_ID, requestId)
+            putExtra(EXTRA_REQUEST_USER_ID, currentUserId)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
@@ -127,11 +146,22 @@ object CrossProfileAppsRelay {
             activity.finish()
             return
         }
-        val responseAction = if (sourceUserId == 0) ACTION_RESULT_TO_MANAGED else ACTION_RESULT_TO_PRIMARY
+        val requesterUserId = requestIntent.getIntExtra(EXTRA_REQUEST_USER_ID, -1)
+        val responseAction = when (requesterUserId) {
+            0 -> ACTION_RESULT_TO_PRIMARY
+            10 -> ACTION_RESULT_TO_MANAGED
+            999 -> ACTION_RESULT_TO_XSPACE
+            else -> null
+        }
+        if (responseAction == null) {
+            activity.finish()
+            return
+        }
         val response = Intent(responseAction).apply {
             setPackage(activity.packageName)
             addCategory(Intent.CATEGORY_DEFAULT)
             putExtra(EXTRA_REQUEST_ID, requestId)
+            putExtra(EXTRA_SOURCE_USER_ID, sourceUserId)
         }
         try {
             val entries = collectApps(activity, sourceUserId)
@@ -145,12 +175,13 @@ object CrossProfileAppsRelay {
         activity.finish()
     }
 
-    fun deliverResult(context: Context, intent: Intent, expectedUserId: Int, sourceUserId: Int) {
+    fun deliverResult(context: Context, intent: Intent, expectedUserId: Int, fallbackSourceUserId: Int) {
         if (Process.myUid() / USER_ID_RANGE != expectedUserId) return
         val requestId = intent.getStringExtra(EXTRA_REQUEST_ID) ?: return
         val packages = intent.getStringArrayListExtra(EXTRA_PACKAGES).orEmpty()
         val labels = intent.getStringArrayListExtra(EXTRA_LABELS).orEmpty()
         val installed = intent.getBooleanArrayExtra(EXTRA_INSTALLED) ?: BooleanArray(packages.size)
+        val sourceUserId = intent.getIntExtra(EXTRA_SOURCE_USER_ID, fallbackSourceUserId)
         val entries = packages.mapIndexed { index, name ->
             ExistingAppsRelayEntry(name, labels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: name, installed.getOrElse(index) { false })
         }
@@ -173,10 +204,20 @@ class ManagedAppsRequestActivity : Activity() {
         CrossProfileAppsRelay.sendResult(this, intent, 10)
     }
 }
+class XSpaceAppsRequestActivity : Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Process.myUid() / 100000 != 999) { finish(); return }
+        CrossProfileAppsRelay.sendResult(this, intent, 999)
+    }
+}
 class ManagedAppsResultActivity : Activity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        CrossProfileAppsRelay.deliverResult(this, intent, 10, 0)
+        val userId = Process.myUid() / 100000
+        if (userId == 10 || userId == 999) {
+            CrossProfileAppsRelay.deliverResult(this, intent, userId, 0)
+        }
         finish()
     }
 }

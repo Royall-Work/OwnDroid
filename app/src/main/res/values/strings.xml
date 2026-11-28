@@ -445,11 +445,13 @@
     <string name="uninstall_app">Uninstall app</string>
     <string name="install_app">Install app</string>
     <string name="install_existing_app">Install existing app</string>
-    <string name="install_existing_apps">Install from other users</string>
-    <string name="info_install_existing_apps">Find third-party apps installed in the other user or retained by Android, then install them for the current user. Uses Android cross-profile activity routing; OwnDroid must be installed in users 0 and 10.</string>
+    <string name="install_existing_apps">Apps from other users</string>
+    <string name="info_install_existing_apps">Browse third-party apps installed in the other user. Android cross-profile activity routing is used; OwnDroid must be installed in the parent and the profile.</string>
     <string name="scan_users">Scan users</string>
-    <string name="scanning_users_apps">Scanning users and apps…</string>
+    <string name="scanning_users_apps">Scanning apps in the other user…</string>
     <string name="no_existing_apps">No eligible third-party apps were found.</string>
+    <string name="apps_from_user">Apps from user %1$d</string>
+    <string name="info_existing_apps_discovery_only">Discovery works with a Profile Owner without affiliation. Android requires a Device Owner or an affiliated Profile Owner to install an existing package silently.</string>
     <string name="select_all">Select all</string>
     <string name="clear_selection">Clear</string>
     <string name="install_selected">Install selected (%1$d)</string>

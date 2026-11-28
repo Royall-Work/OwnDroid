@@ -29,7 +29,7 @@ class MyApplication : Application() {
                 container.dhizukuErrorState.value = e.reason
             }
         }
-        if (Process.myUid() / 100000 == 10 && ph.myDpm.isProfileOwnerApp(packageName)) {
+        if ((Process.myUid() / 100000 == 10 || Process.myUid() / 100000 == 999) && ph.myDpm.isProfileOwnerApp(packageName)) {
             try {
                 CrossProfileAppsRelay.ensureIntentFilters(this, ph.myDpm, ph.myDar)
             } catch (e: Exception) {

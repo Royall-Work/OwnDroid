@@ -67,7 +67,7 @@ class InstallExistingAppsViewModel(
                     _uiState.update {
                         it.copy(
                             scanning = false,
-                            error = "No response from user " + sourceUserId + ". Open OwnDroid in both users 0 and 10 and verify the managed profile is active."
+                            error = "No response from user " + sourceUserId + ". Open OwnDroid in the parent user and this profile, then verify the profile is active."
                         )
                     }
                 }
@@ -75,7 +75,7 @@ class InstallExistingAppsViewModel(
                 pendingRequestId = null
                 _uiState.update {
                     it.copy(scanning = false, error = if (e is SecurityException) e.message ?: "Profile-owner permission is required."
-                        else "Unable to contact user " + sourceUserId + ". Open OwnDroid once in both users 0 and 10, then retry.\n" + (e.message ?: e.javaClass.simpleName))
+                        else "Unable to contact user " + sourceUserId + ". Open OwnDroid in the parent user and this profile, then retry.\n" + (e.message ?: e.javaClass.simpleName))
                 }
             }
         }

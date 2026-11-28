@@ -156,7 +156,7 @@ fun ApplicationsFeaturesScreen(
         val currentUserId = Process.myUid() / 100000
         if (VERSION.SDK_INT >= 28 && (
                     (currentUserId == 0 && privilege.device) ||
-                    (currentUserId == 10 && privilege.profile && privilege.affiliated)
+                    ((currentUserId == 10 || currentUserId == 999) && privilege.profile)
                 )
         ) {
             FunctionItem(

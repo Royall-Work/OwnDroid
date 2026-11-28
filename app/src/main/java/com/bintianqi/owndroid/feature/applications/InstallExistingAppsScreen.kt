@@ -65,7 +65,7 @@ fun InstallExistingAppsFromUsersScreen(vm: InstallExistingAppsViewModel, onNavig
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (state.sourceUserId >= 0) "Install from user " + state.sourceUserId else stringResource(R.string.install_existing_apps)) },
+                title = { Text(if (state.sourceUserId >= 0) stringResource(R.string.apps_from_user, state.sourceUserId) else stringResource(R.string.install_existing_apps)) },
                 navigationIcon = { NavIcon(onNavigateUp) },
                 actions = {
                     IconButton(vm::scan, enabled = !state.scanning && state.installing.isEmpty()) {
@@ -75,7 +75,7 @@ fun InstallExistingAppsFromUsersScreen(vm: InstallExistingAppsViewModel, onNavig
             )
         },
         bottomBar = {
-            if (state.selected.isNotEmpty()) Surface(tonalElevation = 3.dp) {
+            if (state.canInstall && state.selected.isNotEmpty()) Surface(tonalElevation = 3.dp) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(vm::selectAll) { Text(stringResource(R.string.select_all)) }
                     TextButton(vm::clearSelection) { Text(stringResource(R.string.clear_selection)) }
@@ -91,7 +91,7 @@ fun InstallExistingAppsFromUsersScreen(vm: InstallExistingAppsViewModel, onNavig
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
             item {
-                Text(stringResource(R.string.info_install_existing_apps), Modifier.padding(top = 10.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(if (state.canInstall) R.string.info_install_existing_apps else R.string.info_existing_apps_discovery_only), Modifier.padding(top = 10.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!state.scanning && state.apps.isNotEmpty()) item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true, label = { Text(stringResource(R.string.search)) })
@@ -108,7 +108,7 @@ fun InstallExistingAppsFromUsersScreen(vm: InstallExistingAppsViewModel, onNavig
             }
             items(filteredApps, key = { it.packageName }) { app ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Checkbox(checked = app.packageName in state.selected, onCheckedChange = { vm.toggleSelection(app.packageName) }, enabled = app.packageName !in state.installing)
+                    if (state.canInstall) Checkbox(checked = app.packageName in state.selected, onCheckedChange = { vm.toggleSelection(app.packageName) }, enabled = app.packageName !in state.installing)
                     if (app.icon != null) Image(rememberDrawablePainter(app.icon), null, Modifier.size(38.dp)) else Icon(painterResource(R.drawable.apps_fill0), null, Modifier.size(38.dp))
                     Column(Modifier.weight(1f)) {
                         Text(app.label, style = MaterialTheme.typography.titleSmall)
@@ -119,7 +119,7 @@ fun InstallExistingAppsFromUsersScreen(vm: InstallExistingAppsViewModel, onNavig
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    TextButton({ vm.installPackages(listOf(app.packageName)) }, enabled = app.packageName !in state.installing) { Text(stringResource(R.string.install)) }
+                    if (state.canInstall) TextButton({ vm.installPackages(listOf(app.packageName)) }, enabled = app.packageName !in state.installing) { Text(stringResource(R.string.install)) }
                 }
             }
         }

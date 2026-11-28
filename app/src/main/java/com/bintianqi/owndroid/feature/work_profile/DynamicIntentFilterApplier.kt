@@ -3,6 +3,7 @@ package com.bintianqi.owndroid.feature.work_profile
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.IntentFilter
+import android.os.Process
 import com.bintianqi.owndroid.CrossProfileAppsRelay
 
 object DynamicIntentFilterApplier {
@@ -25,7 +26,7 @@ object DynamicIntentFilterApplier {
                 }
             }
         }
-        pending.addAll(CrossProfileAppsRelay.intentFilters())
+        pending.addAll(CrossProfileAppsRelay.intentFilters(Process.myUid() / 100000))
         dpm.clearCrossProfileIntentFilters(admin)
         pending.forEach { (filter, direction) ->
             dpm.addCrossProfileIntentFilter(admin, filter, direction)

@@ -69,6 +69,18 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".XSpaceAppsRequestActivity"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:permission="com.bintianqi.owndroid.permission.CROSS_PROFILE_APP_RELAY"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.bintianqi.owndroid.action.REQUEST_XSPACE_APPS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".ManagedAppsRequestActivity"
             android:enabled="false"
             android:excludeFromRecents="true"
@@ -89,6 +101,10 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.bintianqi.owndroid.action.RESULT_TO_MANAGED" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.bintianqi.owndroid.action.RESULT_TO_XSPACE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
