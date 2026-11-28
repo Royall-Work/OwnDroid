@@ -327,8 +327,18 @@ fun hasManifestRestrictions(context: Context, packageName: String): Boolean {
 
 fun getAppStatus(
     context: Context, ph: PrivilegeHelper, packageName: String
-): AppChooserEntry {
-    val appInfo = getAppInfo(context.packageManager, packageName)
+): AppChooserEntry? {
+    val pm = context.packageManager
+    val pkgInfo = try {
+        pm.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS or getInstalledAppsFlags)
+    } catch (_: PackageManager.NameNotFoundException) {
+        return null
+    }
+    val appInfo = try {
+        getAppInfo(pm, pm.getApplicationInfo(packageName, getInstalledAppsFlags))
+    } catch (_: PackageManager.NameNotFoundException) {
+        return null
+    }
     var hasMc = hasManifestRestrictions(context, packageName)
     var mcModified = false
     var suspended = false
@@ -358,9 +368,6 @@ fun getAppStatus(
             }
         }
     } catch (_: Exception) {}
-    val pkgInfo = context.packageManager.getPackageInfo(
-        packageName, PackageManager.GET_PERMISSIONS or getInstalledAppsFlags
-    )
     return AppChooserEntry(
         appInfo, hasMc, mcModified, suspended, hidden, ub, ucd, mdd,
         Manifest.permission.INTERNET in (pkgInfo.requestedPermissions ?: emptyArray()),

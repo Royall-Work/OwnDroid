@@ -189,8 +189,8 @@ class AppFeaturesViewModel(
                         }
                         return@async result
                     }
-                    val entry = appStatus.await() to state.await()
-                    permissionPackagesState.update { it + entry }
+                    val appEntry = appStatus.await() ?: return@launch
+                    permissionPackagesState.update { it + (appEntry to state.await()) }
                 }
             }
         }
@@ -431,13 +431,16 @@ class AppFeaturesViewModel(
         if (getAllPkgJob?.isCompleted == false) return
         getAllPkgJob = viewModelScope.launch(Dispatchers.IO) {
             val apps = application.packageManager.getInstalledApplications(getInstalledAppsFlags)
-            if (apps.size == allPackagesState.value.size) return@launch
+            val appNames = apps.mapTo(HashSet()) { it.packageName }
+            val currentNames = allPackagesState.value.mapTo(HashSet()) { it.info.name }
+            if (appNames == currentNames) return@launch
             allPackagesState.value = emptyList()
             apps.sortBy { it.flags and ApplicationInfo.FLAG_SYSTEM }
             apps.forEach { app ->
                 launch(Dispatchers.IO) {
-                    val entry = getAppStatus(application, ph, app.packageName)
-                    allPackagesState.update { it + entry }
+                    getAppStatus(application, ph, app.packageName)?.let { entry ->
+                        allPackagesState.update { it + entry }
+                    }
                 }
             }
         }

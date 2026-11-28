@@ -7,6 +7,7 @@ import com.bintianqi.owndroid.MyApplication
 import com.bintianqi.owndroid.PrivilegeHelper
 import com.bintianqi.owndroid.utils.getInstalledAppsFlags
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.sample
@@ -28,37 +29,76 @@ class AppChooserViewModel(val application: MyApplication, val ph: PrivilegeHelpe
         .sample(10)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(1000), 0F)
 
+    @Volatile private var hasLoadedPackages = false
+    private var refreshJob: Job? = null
+    private var syncJob: Job? = null
+
     @OptIn(ExperimentalAtomicApi::class)
     fun refreshPackageList() {
-        viewModelScope.launch(Dispatchers.IO) {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch(Dispatchers.IO) {
             packagesState.value = emptyList()
-            val loadedCount = AtomicInt(0)
-            val apps = application.packageManager.getInstalledApplications(getInstalledAppsFlags)
+            progressState.value = 0F
+            val apps = try {
+                application.packageManager.getInstalledApplications(getInstalledAppsFlags)
+            } catch (_: Exception) {
+                progressState.value = 1F
+                return@launch
+            }
             apps.sortBy { it.flags and ApplicationInfo.FLAG_SYSTEM }
-            apps.forEach { app ->
+            if (apps.isEmpty()) {
+                progressState.value = 1F
+            } else {
+                val loadedCount = AtomicInt(0)
+                apps.forEach { app ->
+                    launch(Dispatchers.IO) {
+                        getAppStatus(application, ph, app.packageName)?.let { entry ->
+                            packagesState.update { it + entry }
+                        }
+                        loadedCount.update { it + 1 }
+                        progressState.value = loadedCount.load().toFloat() / apps.size
+                    }
+                }
+            }
+            hasLoadedPackages = true
+        }
+    }
+
+    fun syncPackageList() {
+        if (!hasLoadedPackages || refreshJob?.isActive == true || syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch(Dispatchers.IO) {
+            val apps = try {
+                application.packageManager.getInstalledApplications(getInstalledAppsFlags)
+            } catch (_: Exception) {
+                return@launch
+            }
+            val installedNames = apps.mapTo(HashSet()) { it.packageName }
+            val currentNames = packagesState.value.mapTo(HashSet()) { it.info.name }
+            packagesState.update { list -> list.filter { it.info.name in installedNames } }
+
+            apps.filter { it.packageName !in currentNames }.forEach { app ->
                 launch(Dispatchers.IO) {
-                    val entry = getAppStatus(application, ph, app.packageName)
-                    packagesState.update { it + entry }
-                    loadedCount.update { it + 1 }
-                    progressState.value = loadedCount.load().toFloat() / apps.size
+                    getAppStatus(application, ph, app.packageName)?.let { entry ->
+                        packagesState.update { list ->
+                            if (list.any { it.info.name == entry.info.name }) list else list + entry
+                        }
+                    }
                 }
             }
         }
     }
 
     fun onPackageRemoved(name: String) {
-        packagesState.update { list ->
-            list.filter { it.info.name != name }
-        }
+        packagesState.update { list -> list.filterNot { it.info.name == name } }
     }
 
     fun updateAppState(name: String) {
         if (name.isEmpty()) return
-        packagesState.update { list ->
-            list.map {
-                if (it.info.name == name) {
-                    getAppStatus(application, ph, name)
-                } else it
+        viewModelScope.launch(Dispatchers.IO) {
+            val entry = getAppStatus(application, ph, name)
+            packagesState.update { list ->
+                if (entry == null) list.filterNot { it.info.name == name }
+                else list.map { if (it.info.name == name) entry else it }
             }
         }
     }
