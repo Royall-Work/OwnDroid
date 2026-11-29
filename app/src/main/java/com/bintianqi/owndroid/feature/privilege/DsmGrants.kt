@@ -56,6 +56,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+private fun dsmUserId(uid: Int): Int = try {
+    UserHandle::class.java.getDeclaredMethod("getUserId", Int::class.javaPrimitiveType!!)
+        .apply { isAccessible = true }
+        .invoke(null, uid) as Int
+} catch (_: Exception) {
+    uid / 100000
+}
+
 const val DSM_SDK_VERSION = 3
 const val DSM_DEVICE_DELEGATION_ACTION = "android.app.develop.action.DEVICE_DELEGATION"
 const val DSM_APP_LIST_ACTION = "android.app.develop.action.APP_DELEGATION_LIST"
@@ -114,7 +122,7 @@ class DsmGrantsRepository(context: Context) {
         val deviceOwner = dpm.isDeviceOwnerApp(app.packageName)
         val profileOwner = dpm.isProfileOwnerApp(app.packageName)
         val orgOwned = VERSION.SDK_INT >= 30 && profileOwner && dpm.isOrganizationOwnedDeviceWithManagedProfile()
-        return DsmOwnerState(deviceOwner || profileOwner, deviceOwner, profileOwner, orgOwned, UserHandle.getUserId(Process.myUid()))
+        return DsmOwnerState(deviceOwner || profileOwner, deviceOwner, profileOwner, orgOwned, dsmUserId(Process.myUid()))
     }
 
     fun requireOwner() {
@@ -508,7 +516,7 @@ class DsmCenterProvider : ContentProvider() {
         val ctx = context ?: return errorBundle(IllegalStateException("Provider context is unavailable."))
         val caller = getCallingPackage() ?: return errorBundle(SecurityException("DSM caller package could not be identified."))
         val callerUid = Binder.getCallingUid()
-        if (UserHandle.getUserId(callerUid) != UserHandle.getUserId(Process.myUid()) ||
+        if (dsmUserId(callerUid) != dsmUserId(Process.myUid()) ||
             ctx.packageManager.getPackagesForUid(callerUid)?.contains(caller) != true
         ) {
             return errorBundle(SecurityException("DSM caller identity does not match its UID."))
@@ -556,7 +564,7 @@ class DsmCenterProvider : ContentProvider() {
                     requireScope(repository, caller, DSM_SCOPE_INSTALL_UNINSTALL)
                     val packageName = extras?.getString(Intent.EXTRA_PACKAGE_NAME)
                         ?: throw IllegalArgumentException("Missing target package name.")
-                    validateResetTarget(ctx, UserHandle.getUserId(Process.myUid()), packageName)
+                    validateResetTarget(ctx, dsmUserId(Process.myUid()), packageName)
                     DsmPackageInstaller.uninstall(ctx, packageName)
                     Bundle()
                 }
@@ -579,7 +587,7 @@ class DsmCenterProvider : ContentProvider() {
     }
 
     private fun validateAppOpTarget(ctx: Context, uid: Int, packageName: String?) {
-        if (uid < 0 || UserHandle.getUserId(uid) != UserHandle.getUserId(Process.myUid())) {
+        if (uid < 0 || dsmUserId(uid) != dsmUserId(Process.myUid())) {
             throw SecurityException("DSM cannot change AppOps for another Android user.")
         }
         if (packageName != null) {
@@ -590,10 +598,10 @@ class DsmCenterProvider : ContentProvider() {
     }
 
     private fun validateResetTarget(ctx: Context, userId: Int, packageName: String) {
-        val currentUser = UserHandle.getUserId(Process.myUid())
+        val currentUser = dsmUserId(Process.myUid())
         if (userId != currentUser) throw SecurityException("DSM cannot reset AppOps for another Android user.")
         val target = ctx.packageManager.getApplicationInfo(packageName, 0)
-        if (UserHandle.getUserId(target.uid) != currentUser) throw SecurityException("Target package is not installed in this Android user.")
+        if (dsmUserId(target.uid) != currentUser) throw SecurityException("Target package is not installed in this Android user.")
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
