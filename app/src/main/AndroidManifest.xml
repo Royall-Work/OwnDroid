@@ -97,6 +97,10 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".activity.PolicyDashboardActivity"
+            android:exported="false"
+            android:label="@string/policy_dashboard" />
+        <activity
             android:name=".activity.CheckPolicyComplianceActivity"
             android:exported="true"
             android:theme="@style/Theme.Transparent">

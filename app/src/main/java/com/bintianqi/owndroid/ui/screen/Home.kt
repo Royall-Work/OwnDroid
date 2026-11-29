@@ -1,5 +1,6 @@
 package com.bintianqi.owndroid.ui.screen
 
+import android.content.Intent
 import android.os.Build.VERSION
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -26,11 +27,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bintianqi.owndroid.R
+import com.bintianqi.owndroid.activity.PolicyDashboardActivity
 import com.bintianqi.owndroid.feature.applications.AppChooserMode
 import com.bintianqi.owndroid.ui.navigation.Destination
 import com.bintianqi.owndroid.utils.BottomPadding
@@ -44,6 +47,7 @@ fun HomeScreen(
     privilegeState: StateFlow<PrivilegeStatus>, onNavigate: (Destination) -> Unit
 ) {
     val privilege by privilegeState.collectAsState()
+    val context = LocalContext.current
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         Modifier.nestedScroll(sb.nestedScrollConnection),
@@ -72,6 +76,9 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             if (privilege.device || privilege.profile) {
+                HomePageItem(R.string.policy_dashboard, R.drawable.verified_fill0) {
+                    context.startActivity(Intent(context, PolicyDashboardActivity::class.java))
+                }
                 HomePageItem(R.string.system, R.drawable.android_fill0) {
                     onNavigate(Destination.System)
                 }
