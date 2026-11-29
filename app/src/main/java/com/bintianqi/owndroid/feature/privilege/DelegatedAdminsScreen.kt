@@ -110,6 +110,7 @@ fun AddDelegatedAdminScreen(
     onNavigateUp: () -> Unit
 ) {
     val adminsList by vm.delegatedAdminsState.collectAsState()
+    val availableScopes by vm.availableDelegatedScopesState.collectAsStateWithLifecycle()
     val origin = adminsList.getOrNull(vm.selectedDelegatedAdminIndex)
     val updateMode = origin != null
     var input by rememberSaveable { mutableStateOf(origin?.app?.name ?: "") }
@@ -136,7 +137,7 @@ fun AddDelegatedAdminScreen(
                 Modifier.padding(HorizontalPadding, 8.dp)
             ) { input = it }
         }
-        delegatedScopesList.forEach { scope ->
+        availableScopes.forEach { scope ->
             val checked = scope.id in scopes
             Row(
                 Modifier
