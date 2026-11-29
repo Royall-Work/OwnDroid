@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -674,7 +676,11 @@ private object DsmAppOps {
             } else {
                 arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!, String::class.java, Int::class.javaPrimitiveType!!)
             }
-            val args = if (packageName == null) arrayOf(op, uid, mode) else arrayOf(op, uid, packageName, mode)
+            val args: Array<Any> = if (packageName == null) {
+                arrayOf<Any>(op, uid, mode)
+            } else {
+                arrayOf<Any>(op, uid, packageName, mode)
+            }
             AppOpsManager::class.java.getDeclaredMethod(methodName, *params).apply { isAccessible = true }.invoke(manager, *args)
         } catch (e: InvocationTargetException) {
             throw (e.targetException as? Exception ?: RuntimeException(e.targetException))
