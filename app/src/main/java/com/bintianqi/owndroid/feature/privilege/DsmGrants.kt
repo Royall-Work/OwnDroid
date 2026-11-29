@@ -508,7 +508,9 @@ class DsmCenterProvider : ContentProvider() {
         val ctx = context ?: return errorBundle(IllegalStateException("Provider context is unavailable."))
         val caller = getCallingPackage() ?: return errorBundle(SecurityException("DSM caller package could not be identified."))
         val callerUid = Binder.getCallingUid()
-        if (ctx.packageManager.getPackagesForUid(callerUid)?.contains(caller) != true) {
+        if (UserHandle.getUserId(callerUid) != UserHandle.getUserId(Process.myUid()) ||
+            ctx.packageManager.getPackagesForUid(callerUid)?.contains(caller) != true
+        ) {
             return errorBundle(SecurityException("DSM caller identity does not match its UID."))
         }
         val identity = Binder.clearCallingIdentity()
@@ -518,7 +520,11 @@ class DsmCenterProvider : ContentProvider() {
             when (method) {
                 DSM_METHOD_GET_SDK_VERSION -> Bundle().apply { putInt(DSM_EXTRA_SDK_VERSION, DSM_SDK_VERSION) }
                 DSM_METHOD_GET_SELF_SCOPES -> Bundle().apply {
-                    putStringArrayList(DSM_EXTRA_SCOPES, ArrayList(repository.getGrantedScopes(caller)))
+                    val declared = repository.getRequiredScopes(caller).toSet()
+                    putStringArrayList(
+                        DSM_EXTRA_SCOPES,
+                        ArrayList(repository.getGrantedScopes(caller).filter { it in declared })
+                    )
                 }
                 DSM_METHOD_SET_APP_OPS -> {
                     requireScope(repository, caller, DSM_SCOPE_SET_APP_OPS)
@@ -564,7 +570,12 @@ class DsmCenterProvider : ContentProvider() {
     }
 
     private fun requireScope(repository: DsmGrantsRepository, packageName: String, scope: String) {
-        if (scope !in repository.getGrantedScopes(packageName)) throw SecurityException("Package $packageName has not been granted $scope.")
+        if (scope !in repository.getRequiredScopes(packageName)) {
+            throw SecurityException("Package $packageName no longer declares $scope.")
+        }
+        if (scope !in repository.getGrantedScopes(packageName)) {
+            throw SecurityException("Package $packageName has not been granted $scope.")
+        }
     }
 
     private fun validateAppOpTarget(ctx: Context, uid: Int, packageName: String?) {
