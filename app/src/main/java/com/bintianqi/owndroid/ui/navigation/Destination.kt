@@ -66,6 +66,7 @@ sealed class Destination : NavKey {
     @Serializable object DeleteWorkProfile : Destination()
 
     @Serializable object ApplicationFeatures : Destination()
+    @Serializable object AppOpsTest : Destination()
     @Serializable object Suspend : Destination()
     @Serializable object Hide : Destination()
     @Serializable object BlockUninstall : Destination()

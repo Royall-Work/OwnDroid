@@ -89,6 +89,11 @@ fun HomeScreen(
                 HomePageItem(R.string.applications_state, R.drawable.tune_fill0) {
                     onNavigate(Destination.ApplicationFeatures)
                 }
+                if (privilege.profile && !privilege.dhizuku) {
+                    HomePageItem(R.string.app_ops_test, R.drawable.volume_up_fill0) {
+                        onNavigate(Destination.AppOpsTest)
+                    }
+                }
                 if (VERSION.SDK_INT >= 24) {
                     HomePageItem(R.string.user_restriction, R.drawable.person_off) {
                         onNavigate(Destination.UserRestriction)

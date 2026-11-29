@@ -19,6 +19,7 @@ import com.bintianqi.owndroid.feature.applications.AppFeaturesViewModel
 import com.bintianqi.owndroid.feature.applications.AppFilterState
 import com.bintianqi.owndroid.feature.applications.AppGroupsScreen
 import com.bintianqi.owndroid.feature.applications.AppPermissionsManagerScreen
+import com.bintianqi.owndroid.feature.app_ops.AppOpsTestScreen
 import com.bintianqi.owndroid.feature.applications.ApplicationDetailsScreen
 import com.bintianqi.owndroid.feature.applications.ApplicationsFeaturesScreen
 import com.bintianqi.owndroid.feature.applications.ClearAppStorageScreen
@@ -166,6 +167,9 @@ fun myEntryProvider(
         HomeScreen(
             container.privilegeState, ::navigate
         )
+    }
+    myEntry<Destination.AppOpsTest> {
+        AppOpsTestScreen(::navigateUp)
     }
     myEntry<Destination.WorkingModes> {
         WorkModesScreen(viewModel(factory = container.viewModelFactory), it, ::navigateUp, {
