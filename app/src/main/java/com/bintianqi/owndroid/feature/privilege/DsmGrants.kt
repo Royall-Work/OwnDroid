@@ -370,6 +370,8 @@ fun DsmGrantsScreen(vm: DsmGrantsViewModel, onNavigateUp: () -> Unit) {
                         Text(stringResource(R.string.dsm_grants_appops_note), style = typography.bodyMedium)
                         Text(stringResource(R.string.dsm_grants_log_note), Modifier.padding(top = 8.dp),
                             style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.dsm_grants_shared_native_note), Modifier.padding(top = 8.dp),
+                            style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                     }
                 }
             }
