@@ -149,9 +149,10 @@ class DsmGrantsRepository(context: Context) {
         info: android.content.pm.ApplicationInfo,
         required: List<String>
     ): DsmClient {
-        val native = getNativeScopes(packageName)
+        val declared = required.toSet()
+        val native = getNativeScopes(packageName).intersect(declared)
         val managedNative = prefs.getStringSet(nativeScopesKey(packageName), emptySet()).orEmpty().intersect(native)
-        val custom = prefs.getStringSet(packageName, emptySet()).orEmpty()
+        val custom = prefs.getStringSet(packageName, emptySet()).orEmpty().intersect(declared)
         return DsmClient(
             getAppInfo(pm, info), required, native + custom, native - managedNative
         )
@@ -524,20 +525,24 @@ private fun DsmAuthorizationScreen(
         }
         items(scopes) { scopeId ->
             val definition = dsmScopes.firstOrNull { it.id == scopeId }
-            val enabled = repository.isScopeSupported(scopeId)
+            val protectedByOtherFeature = scopeId in client.protectedNativeScopes
+            val enabled = repository.isScopeSupported(scopeId) && !protectedByOtherFeature
             val checked = scopeId in selected
-            Row(Modifier.fillMaxWidth().clickable(enabled = enabled || checked) {
+            Row(Modifier.fillMaxWidth().clickable(enabled = enabled || (checked && !protectedByOtherFeature)) {
                 if (checked) selected.remove(scopeId) else selected.add(scopeId)
             }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked, {
                     if (it) { if (scopeId !in selected) selected.add(scopeId) }
                     else selected.remove(scopeId)
-                }, enabled = enabled || checked)
+                }, enabled = enabled || (checked && !protectedByOtherFeature))
                 Column(Modifier.weight(1F).padding(start = 4.dp)) {
                     Text(definition?.title ?: scopeId)
                     Text(scopeId, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                     if (definition != null) Text(definition.description, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                    if (!enabled) Text(repository.scopeUnavailableReason(scopeId) ?: stringResource(R.string.unsupported),
+                    if (protectedByOtherFeature) Text(
+                        stringResource(R.string.dsm_scope_from_other),
+                        style = typography.bodySmall, color = colorScheme.onSurfaceVariant
+                    ) else if (!enabled) Text(repository.scopeUnavailableReason(scopeId) ?: stringResource(R.string.unsupported),
                         style = typography.bodySmall, color = colorScheme.error)
                 }
             }
