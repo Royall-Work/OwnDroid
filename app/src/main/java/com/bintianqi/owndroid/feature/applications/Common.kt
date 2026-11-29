@@ -91,7 +91,7 @@ class PermissionItem(
     val id: String,
     val label: String,
     val icon: Int?,
-    val granted: Boolean
+    val granted: Boolean = false
 )
 
 val profileOwnerRestrictedPermissions = listOf(
@@ -102,7 +102,6 @@ val profileOwnerRestrictedPermissions = listOf(
     Manifest.permission.ACCESS_BACKGROUND_LOCATION,
     Manifest.permission.BODY_SENSORS,
     Manifest.permission.BODY_SENSORS_BACKGROUND,
-    Manifest.permission.RECORD_BACKGROUND_AUDIO,
     Manifest.permission.READ_SMS,
     Manifest.permission.ACTIVITY_RECOGNITION,
 )
