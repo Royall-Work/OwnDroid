@@ -10,6 +10,8 @@
     <string name="dsm_grants_appops_note">AppOps scope can set or reset operation modes. It does not provide permission to read AppOps state; the client needs separate GET_APP_OPS_STATS access.</string>
     <string name="dsm_grants_log_note">Network and security logging scopes transfer the corresponding log callbacks to the delegated app. Only grant them when that app is trusted.</string>
     <string name="dsm_requested_scopes">Scopes requested by this application</string>
+    <string name="dsm_scope_from_other">Already delegated outside DSM. Manage this scope in Delegated Admins.</string>
+    <string name="dsm_grants_shared_native_note">Native Android delegated scopes are shared with Delegated Admins. Scopes granted there are preserved and cannot be revoked from this screen.</string>
     <string name="dsm_revoke_all">Revoke all scopes</string>
     <string name="dsm_authorize_title">DSM authorization request</string>
     <string name="dsm_authorize_explanation">Review the requesting application's identity and select only the administrative scopes you want to grant. OwnDroid will execute DSM operations on its behalf.</string>
