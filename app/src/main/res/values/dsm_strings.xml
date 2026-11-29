@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="dsm_grants">DSM Grants</string>
+    <string name="dsm_grants_info">DSM features</string>
+    <string name="dsm_grants_info_title">DSM Grants features</string>
+    <string name="dsm_grants_info_description">13 delegated capabilities that DSM-compatible apps can request. Availability depends on Android version and owner mode.</string>
+    <string name="dsm_grants_native_features">Native Android scopes</string>
+    <string name="dsm_grants_custom_features">DSM custom scopes</string>
     <string name="dsm_client_access">DSM client access</string>
     <string name="dsm_grants_intro">Share selected Device Owner or Profile Owner capabilities with apps that implement Delegated Scopes Manager (DSM) v3.</string>
     <string name="dsm_grants_user_scope">Grants apply only inside this Android user. A Profile Owner cannot use DSM to manage apps or AppOps in another user or profile.</string>
