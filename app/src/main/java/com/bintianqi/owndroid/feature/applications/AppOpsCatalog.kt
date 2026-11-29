@@ -2,7 +2,6 @@ package com.bintianqi.owndroid.feature.applications
 
 import android.app.AppOpsManager
 import android.content.Context
-import android.os.Build.VERSION
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
@@ -62,19 +61,13 @@ object AppOpsCatalog {
                     invokeOptional(nameMethod, it)?.toString()
                         ?.takeIf { value -> value.isNotBlank() && !value.startsWith("Unknown(") }
                 }
-                val currentMode = try {
-                    readRawMode(appOps, publicName, packageInfo.uid, packageName)
+                val readResult = try {
+                    readRawMode(appOps, publicName, packageInfo.uid, packageName) to null
                 } catch (e: Exception) {
-                    null
+                    null to describeError(e)
                 }
-                val readError = if (currentMode == null) {
-                    try {
-                        readRawMode(appOps, publicName, packageInfo.uid, packageName)
-                        null
-                    } catch (e: Exception) {
-                        describeError(e)
-                    }
-                } else null
+                val currentMode = readResult.first
+                val readError = readResult.second
 
                 add(
                     AppOpEntry(
@@ -98,15 +91,31 @@ object AppOpsCatalog {
     }
 
     fun getModes(): List<AppOpModeInfo> {
-        val field = AppOpsManager::class.java.getDeclaredField("MODE_NAMES").apply {
-            isAccessible = true
+        val names = try {
+            val field = AppOpsManager::class.java.getDeclaredField("MODE_NAMES").apply {
+                isAccessible = true
+            }
+            field.get(null) as? Array<*>
+        } catch (_: Exception) {
+            null
         }
-        val names = field.get(null) as? Array<*>
-            ?: throw IllegalStateException("AppOpsManager mode table unavailable")
-        return names.mapIndexedNotNull { index, value ->
-            val name = value as? String ?: return@mapIndexedNotNull null
-            AppOpModeInfo(index, name, modeLabel(name))
+        if (names != null) {
+            return names.mapIndexedNotNull { index, value ->
+                val name = value as? String ?: return@mapIndexedNotNull null
+                AppOpModeInfo(index, name, modeLabel(name))
+            }
         }
+        val modes = mutableListOf(
+            AppOpModeInfo(AppOpsManager.MODE_ALLOWED, "allow", "Allow"),
+            AppOpModeInfo(AppOpsManager.MODE_IGNORED, "ignore", "Deny (Ignore)"),
+            AppOpModeInfo(AppOpsManager.MODE_ERRORED, "deny", "Deny (Error)"),
+            AppOpModeInfo(AppOpsManager.MODE_DEFAULT, "default", "Default")
+        )
+        try {
+            val mode = AppOpsManager::class.java.getDeclaredField("MODE_FOREGROUND").getInt(null)
+            modes += AppOpModeInfo(mode, "foreground", "Foreground")
+        } catch (_: Exception) {}
+        return modes.distinctBy { it.value }
     }
 
     fun setMode(context: Context, packageName: String, operation: AppOpEntry, mode: Int) {
