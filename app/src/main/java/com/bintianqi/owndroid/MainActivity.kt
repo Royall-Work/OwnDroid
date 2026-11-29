@@ -137,7 +137,7 @@ class MainActivity : FragmentActivity() {
                         NavTransition.popTransition
                     },
                     predictivePopTransitionSpec = {
-                        NavTransition.popTransition
+                        NavTransition.predictivePopTransition
                     }
                 ) {
                     getEntry(it as Destination) as NavEntry<NavKey>
