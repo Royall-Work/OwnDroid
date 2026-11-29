@@ -308,7 +308,7 @@ fun AddDynamicIntentFilterScreen(
             )
         }
 
-     }
+    }
 
     if (confirmDelete) AlertDialog(
         title = { Text(stringResource(R.string.delete)) },
