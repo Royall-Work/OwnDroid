@@ -416,7 +416,7 @@ class DsmAuthorizationActivity : FragmentActivity() {
         val requested = intent.getStringArrayExtra(DSM_APP_AUTH_PERMISSIONS)?.toList().orEmpty()
         val caller = getCallingPackage()
         val app = application as MyApplication
-        if (packageName.isNullOrBlank() || (caller != null && caller != packageName)) {
+        if (packageName.isNullOrBlank() || caller != packageName) {
             finish()
             return
         }
@@ -438,9 +438,12 @@ class DsmAuthorizationActivity : FragmentActivity() {
                     DsmAuthorizationScreen(client, requested, repository, onConfirm = { selected ->
                         lifecycleScope.launch {
                             val succeeded = withContext(Dispatchers.IO) {
-                                runCatching { repository.setGrantedScopes(packageName, selected) }.isSuccess
+                                runCatching {
+                                    repository.setGrantedScopes(packageName, selected)
+                                    requested.all { it in repository.getGrantedScopes(packageName) }
+                                }.getOrDefault(false)
                             }
-                            setResult(if (succeeded && requested.all { it in selected }) RESULT_OK else RESULT_CANCELED)
+                            setResult(if (succeeded) RESULT_OK else RESULT_CANCELED)
                             finish()
                         }
                     }, onCancel = { finish() })
@@ -692,7 +695,7 @@ private object DsmPackageInstaller {
             }
         }
         try {
-            ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(context, receiver, IntentFilter(action), null, null, ContextCompat.RECEIVER_NOT_EXPORTED)
             registered = true
             var flags = PendingIntent.FLAG_CANCEL_CURRENT
             if (VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE
