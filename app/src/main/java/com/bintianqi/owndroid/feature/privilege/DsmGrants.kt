@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
@@ -325,13 +326,17 @@ fun DsmGrantsScreen(vm: DsmGrantsViewModel, onNavigateUp: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showInfo by rememberSaveable { mutableStateOf(false) }
     val selectedClient = state.clients.firstOrNull { it.app.name == selectedPackage }
     LaunchedEffect(Unit) { vm.refresh() }
 
     if (selectedClient == null) {
         MyLazyScaffold(
             R.string.dsm_grants, onNavigateUp,
-            actions = { IconButton(vm::refresh) { Icon(Icons.Default.Refresh, null) } }
+            actions = {
+                IconButton(onClick = { showInfo = true }) { Icon(Icons.Default.Info, stringResource(R.string.dsm_grants_info)) }
+                IconButton(vm::refresh) { Icon(Icons.Default.Refresh, null) }
+            }
         ) {
             item {
                 Column(Modifier.padding(HorizontalPadding, 12.dp)) {
@@ -440,6 +445,7 @@ fun DsmGrantsScreen(vm: DsmGrantsViewModel, onNavigateUp: () -> Unit) {
             }
         }
     }
+    if (showInfo && selectedClient == null) DsmFeaturesInfoSheet { showInfo = false }
     if (state.error != null) ErrorDialog(state.error) { vm.refresh() }
     if (error != null) AlertDialog(
         onDismissRequest = { error = null },
@@ -447,6 +453,53 @@ fun DsmGrantsScreen(vm: DsmGrantsViewModel, onNavigateUp: () -> Unit) {
         text = { Text(error!!) },
         confirmButton = { TextButton({ error = null }) { Text(stringResource(R.string.ok)) } }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DsmFeaturesInfoSheet(onDismissRequest: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismissRequest) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 560.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Text(stringResource(R.string.dsm_grants_info_title), style = typography.titleLarge)
+            Text(
+                stringResource(R.string.dsm_grants_info_description),
+                Modifier.padding(top = 4.dp),
+                style = typography.bodySmall,
+                color = colorScheme.onSurfaceVariant
+            )
+            Text(
+                stringResource(R.string.dsm_grants_native_features),
+                Modifier.padding(top = 20.dp, bottom = 4.dp),
+                style = typography.titleMedium
+            )
+            dsmScopes.filterNot { it.id.startsWith("dsm-") }.forEach { DsmFeatureInfoRow(it) }
+            Text(
+                stringResource(R.string.dsm_grants_custom_features),
+                Modifier.padding(top = 16.dp, bottom = 4.dp),
+                style = typography.titleMedium
+            )
+            dsmScopes.filter { it.id.startsWith("dsm-") }.forEach { DsmFeatureInfoRow(it) }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun DsmFeatureInfoRow(scope: DsmScope) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+        Text(scope.title, style = typography.titleSmall)
+        Text(
+            scope.description,
+            Modifier.padding(top = 3.dp),
+            style = typography.bodySmall,
+            color = colorScheme.onSurfaceVariant
+        )
+    }
+    HorizontalDivider(Modifier.alpha(0.35F))
 }
 
 class DsmGrantsActivity : FragmentActivity() {
