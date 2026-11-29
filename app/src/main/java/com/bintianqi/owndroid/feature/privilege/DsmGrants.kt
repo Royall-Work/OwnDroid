@@ -563,6 +563,9 @@ private fun DsmAuthorizationScreen(
 class DsmCenterProvider : ContentProvider() {
     override fun onCreate() = true
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+        if (method == DSM_METHOD_GET_SDK_VERSION) {
+            return Bundle().apply { putInt(DSM_EXTRA_SDK_VERSION, DSM_SDK_VERSION) }
+        }
         val ctx = context ?: return errorBundle(IllegalStateException("Provider context is unavailable."))
         val caller = getCallingPackage() ?: return errorBundle(SecurityException("DSM caller package could not be identified."))
         val callerUid = Binder.getCallingUid()
@@ -576,7 +579,6 @@ class DsmCenterProvider : ContentProvider() {
             val repository = DsmGrantsRepository(ctx)
             repository.requireOwner()
             when (method) {
-                DSM_METHOD_GET_SDK_VERSION -> Bundle().apply { putInt(DSM_EXTRA_SDK_VERSION, DSM_SDK_VERSION) }
                 DSM_METHOD_GET_SELF_SCOPES -> Bundle().apply {
                     val declared = repository.getRequiredScopes(caller).toSet()
                     putStringArrayList(
