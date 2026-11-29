@@ -853,4 +853,23 @@
     <string name="dynamic_filter_include_no_mime">Also match intents without MIME type</string>
     <string name="dynamic_filter_include_no_mime_description">Adds a second filter for intents without a MIME type or data URI.</string>
     <string name="dynamic_filter_delete_confirmation">Are you sure you want to delete this intent filter?</string>
+
+    <string name="runtime_permissions_tab">Runtime Permissions</string>
+    <string name="app_ops_tab">App Ops</string>
+    <string name="permission_policy_hint">These controls set the administrator policy. Default returns control to the user and does not itself grant or revoke access. The current granted state is shown separately.</string>
+    <string name="permission_currently_granted">Currently granted</string>
+    <string name="permission_currently_denied">Currently denied</string>
+    <string name="permission_grant_restricted">Grant restricted for Profile Owner</string>
+    <string name="app_ops_search">Search AppOps</string>
+    <string name="app_ops_catalog_count">%1$d supported operations</string>
+    <string name="app_ops_catalog_description">All named operations exposed by this Android build are listed, including operations without a linked runtime permission.</string>
+    <string name="app_ops_unavailable">Unavailable</string>
+    <string name="app_ops_load_error">Unable to load AppOps: %1$s</string>
+    <string name="app_ops_operation_code">Operation code: %1$d</string>
+    <string name="app_ops_associated_permission">Associated permission: %1$s</string>
+    <string name="app_ops_switch_operation">Shares mode with: %1$s</string>
+    <string name="app_ops_default_mode">Android default mode: %1$s</string>
+    <string name="app_ops_read_restricted">Android marks this operation as restricted for AppOps reads.</string>
+    <string name="app_ops_read_error">Unable to read this operation: %1$s</string>
+    <string name="app_ops_choose_mode">Set operation mode</string>
 </resources>

@@ -141,28 +141,42 @@ class AppDetailsViewModel(
     }
 
     val permissionsState = MutableStateFlow(emptyMap<PermissionItem, Int>())
+    val permissionsLoading = MutableStateFlow(false)
 
     fun getPermissions() {
         viewModelScope.launch(Dispatchers.IO) {
-            getPermissionsInternal()
+            if (permissionsLoading.value) return@launch
+            permissionsLoading.value = true
+            try {
+                getPermissionsInternal()
+            } catch (e: Exception) {
+                e.printStackTrace()
+                toastChannel.sendStatus(false)
+            } finally {
+                permissionsLoading.value = false
+            }
         }
     }
 
     private fun getPermissionsInternal() {
         val pm = application.packageManager
-        val allPermissions = mutableListOf<PermissionInfo>()
-        pm.getAllPermissionGroups(0).forEach {
-            allPermissions += pm.queryPermissionsByGroup(it.name, 0)
-        }
-        val requestedPermissions = application.packageManager.getPackageInfo(
+        val requestedPermissions = pm.getPackageInfo(
             packageName, PackageManager.GET_PERMISSIONS or getInstalledAppsFlags
         ).requestedPermissions ?: emptyArray()
-        val actualPermissions = allPermissions.filter {
-            it.protectionLevel and PermissionInfo.PROTECTION_DANGEROUS != 0 &&
-                    it.name in requestedPermissions
-        }.map {
-            PermissionItem(it.name, it.loadLabel(pm).toString(), getIconForPermission(it.name))
-        }
+        val actualPermissions = requestedPermissions.distinct().mapNotNull { permission ->
+            val info = try {
+                pm.getPermissionInfo(permission, 0)
+            } catch (_: PackageManager.NameNotFoundException) {
+                return@mapNotNull null
+            }
+            if (info.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE !=
+                PermissionInfo.PROTECTION_DANGEROUS
+            ) return@mapNotNull null
+            PermissionItem(
+                permission, info.loadLabel(pm).toString(), getIconForPermission(permission),
+                pm.checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED
+            )
+        }.sortedBy { it.label.lowercase() }
         ph.safeDpmCall {
             permissionsState.value = actualPermissions.associateWith {
                 dpm.getPermissionGrantState(dar, packageName, it.id)
@@ -184,6 +198,47 @@ class AppDetailsViewModel(
             } catch (e: Exception) {
                 e.printStackTrace()
                 toastChannel.sendStatus(false)
+            }
+        }
+    }
+
+
+    val appOpsState = MutableStateFlow(emptyList<AppOpEntry>())
+    val appOpsModes = MutableStateFlow(emptyList<AppOpModeInfo>())
+    val appOpsLoading = MutableStateFlow(false)
+    val appOpsUpdating = MutableStateFlow(false)
+    val appOpsError = MutableStateFlow("")
+
+    fun getAppOps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (appOpsLoading.value || appOpsUpdating.value) return@launch
+            appOpsLoading.value = true
+            try {
+                appOpsModes.value = AppOpsCatalog.getModes()
+                appOpsState.value = AppOpsCatalog.getOperations(application, packageName)
+                appOpsError.value = ""
+            } catch (e: Exception) {
+                appOpsError.value = AppOpsCatalog.describeError(e)
+            } finally {
+                appOpsLoading.value = false
+            }
+        }
+    }
+
+    fun setAppOpMode(operation: AppOpEntry, mode: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (appOpsUpdating.value) return@launch
+            appOpsUpdating.value = true
+            try {
+                AppOpsCatalog.setMode(application, packageName, operation, mode)
+                appOpsState.value = AppOpsCatalog.getOperations(application, packageName)
+                appOpsError.value = ""
+                toastChannel.sendStatus(true)
+            } catch (e: Exception) {
+                appOpsError.value = AppOpsCatalog.describeError(e)
+                toastChannel.sendStatus(false)
+            } finally {
+                appOpsUpdating.value = false
             }
         }
     }
