@@ -345,6 +345,15 @@ private fun AppOpsModeSheet(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            Text(
+                stringResource(
+                    if (operation.uidMode) R.string.app_ops_uid_scope
+                    else R.string.app_ops_package_scope
+                ),
+                Modifier.padding(top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (operation.defaultMode != null) {
                 val defaultLabel = modes.firstOrNull { it.value == operation.defaultMode }?.label
                     ?: "Mode ${operation.defaultMode}"

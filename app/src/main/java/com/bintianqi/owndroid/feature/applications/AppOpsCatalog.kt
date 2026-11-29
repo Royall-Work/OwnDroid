@@ -16,6 +16,7 @@ data class AppOpEntry(
     val currentMode: Int?,
     val switchCode: Int?,
     val switchName: String?,
+    val uidMode: Boolean,
     val canReset: Boolean,
     val restrictsRead: Boolean,
     val readError: String?
@@ -42,6 +43,8 @@ object AppOpsCatalog {
         val switchMethod = getStaticMethod(clazz, "opToSwitch", Int::class.javaPrimitiveType!!)
         val resetMethod = getStaticMethod(clazz, "opAllowsReset", Int::class.javaPrimitiveType!!)
         val restrictReadMethod = getStaticMethod(clazz, "opRestrictsRead", Int::class.javaPrimitiveType!!)
+        val runtimePermissionMethod = getStaticMethod(clazz, "opIsRuntimePermission", Int::class.javaPrimitiveType!!)
+        val uidPermissionMethod = getStaticMethod(clazz, "opIsUidAppOpPermission", Int::class.javaPrimitiveType!!)
 
         return buildList {
             for (code in 0 until count) {
@@ -62,6 +65,9 @@ object AppOpsCatalog {
                     invokeOptional(nameMethod, it)?.toString()
                         ?.takeIf { value -> value.isNotBlank() && !value.startsWith("Unknown(") }
                 }
+                val modeCode = switchCode ?: code
+                val uidMode = (invokeOptional(runtimePermissionMethod, modeCode) as? Boolean) == true ||
+                    (invokeOptional(uidPermissionMethod, modeCode) as? Boolean) == true
                 val readResult = try {
                     readRawMode(appOps, publicName, packageInfo.uid, packageName) to null
                 } catch (e: Exception) {
@@ -82,6 +88,7 @@ object AppOpsCatalog {
                         currentMode = currentMode,
                         switchCode = switchCode,
                         switchName = switchName,
+                        uidMode = uidMode,
                         canReset = (invokeOptional(resetMethod, code) as? Boolean) ?: true,
                         restrictsRead = (invokeOptional(restrictReadMethod, code) as? Boolean) ?: false,
                         readError = readError
@@ -125,6 +132,22 @@ object AppOpsCatalog {
         val appOps = context.getSystemService(AppOpsManager::class.java)
             ?: throw IllegalStateException("AppOpsManager unavailable")
         val clazz = AppOpsManager::class.java
+        if (operation.uidMode) {
+            val stringMethod = getMethod(
+                clazz, "setUidMode", String::class.java, Int::class.javaPrimitiveType!!,
+                Int::class.javaPrimitiveType!!
+            )
+            if (stringMethod != null) {
+                invoke(stringMethod, appOps, operation.publicName, uid, mode)
+                return
+            }
+            val codeMethod = getMethod(
+                clazz, "setUidMode", Int::class.javaPrimitiveType!!,
+                Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!
+            ) ?: throw NoSuchMethodException("AppOpsManager.setUidMode")
+            invoke(codeMethod, appOps, operation.code, uid, mode)
+            return
+        }
         val stringMethod = getMethod(
             clazz, "setMode", String::class.java, Int::class.javaPrimitiveType!!,
             String::class.java, Int::class.javaPrimitiveType!!

@@ -872,4 +872,6 @@
     <string name="app_ops_read_restricted">Android marks this operation as restricted for AppOps reads.</string>
     <string name="app_ops_read_error">Unable to read this operation: %1$s</string>
     <string name="app_ops_choose_mode">Set operation mode</string>
+    <string name="app_ops_uid_scope">UID-wide mode. This affects all packages sharing this UID.</string>
+    <string name="app_ops_package_scope">Package-specific mode. This affects only this package.</string>
 </resources>
