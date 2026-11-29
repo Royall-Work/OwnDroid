@@ -1,4 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="policy_dashboard">Policy Dashboard</string>
     <!--Global-->
     <string name="app_name" translatable="false">OwnDroid</string>
     <string name="place_holder" translatable="false"/>

@@ -217,7 +217,7 @@ private fun loadPolicyDashboard(app: MyApplication): PolicyDashboardSnapshot {
         val (vpnAvailable, vpnPackage) = readDpm { dpm, component ->
             dpm.getAlwaysOnVpnPackage(component)
         }
-        val (lockdownAvailable, lockdown) = readDpm { dpm, component ->
+        val (lockdownAvailable, lockdown) = readDpm<Boolean> { dpm, component ->
             dpm.isVpnLockdownEnabled(component)
         }
         networkPolicies += DashboardMetric(
