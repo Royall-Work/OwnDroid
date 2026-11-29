@@ -46,4 +46,5 @@ object NavTransition {
 
     val transition = enterTransition togetherWith exitTransition
     val popTransition = popEnterTransition togetherWith popExitTransition
+    val predictivePopTransition = EnterTransition.None togetherWith ExitTransition.None
 }
