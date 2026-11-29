@@ -188,6 +188,7 @@ class MainActivity : FragmentActivity() {
         packageRemoveReceiver = registerPackageRemovedReceiver(this) {
             appChooserVm.onPackageRemoved(it)
         }
+        appChooserVm.syncPackageList()
     }
 
     override fun onPause() {
