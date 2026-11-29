@@ -1,5 +1,6 @@
 package com.bintianqi.owndroid.feature.privilege
 
+import android.content.Intent
 import android.os.Build.VERSION
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -72,6 +74,7 @@ fun WorkModesScreen(
     vm: WorkingModesViewModel, params: Destination.WorkingModes, onNavigateUp: () -> Unit,
     onActivate: () -> Unit, onDeactivate: () -> Unit, onNavigate: (Destination) -> Unit
 ) {
+    val context = LocalContext.current
     val privilege by vm.ps.collectAsStateWithLifecycle()
     val hideDestructiveOptions by vm.sr.hideDestructiveOptionsState.collectAsStateWithLifecycle()
     // 0: none, 1: device owner, 2: circular progress indicator, 3: result, 4: deactivate
@@ -213,6 +216,19 @@ fun WorkModesScreen(
                     Modifier.padding(start = 12.dp, end = 8.dp)
                 )
                 Text(stringResource(R.string.delegated_admins), style = typography.titleLarge)
+            }
+            if ((privilege.device || privilege.profile) && !privilege.dhizuku) Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { context.startActivity(Intent(context, DsmGrantsActivity::class.java)) }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.admin_panel_settings_fill0), null,
+                    Modifier.padding(start = 12.dp, end = 8.dp)
+                )
+                Text(stringResource(R.string.dsm_grants), style = typography.titleLarge)
             }
             Column(Modifier.padding(HorizontalPadding, 20.dp)) {
                 Row(

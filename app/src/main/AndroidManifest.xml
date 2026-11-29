@@ -126,11 +126,14 @@
         <receiver
             android:name=".Receiver"
             android:description="@string/app_name"
-            android:exported="false"
+            android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"
                 android:resource="@xml/device_admin" />
+            <meta-data
+                android:name="android.app.develop.delegation"
+                android:resource="@xml/app_delegation" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <action android:name="android.app.action.PROVISIONING_SUCCESSFUL" />
@@ -139,6 +142,39 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
                 <action android:name="android.app.action.DEVICE_ADMIN_DISABLE_REQUESTED" />
                 <action android:name="android.app.action.DEVICE_ADMIN_DISABLED" />
+                <action android:name="android.app.develop.action.DEVICE_DELEGATION" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".feature.privilege.DsmGrantsActivity"
+            android:exported="true"
+            android:label="@string/dsm_grants">
+            <intent-filter>
+                <action android:name="android.app.develop.action.APP_DELEGATION_LIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".feature.privilege.DsmAuthorizationActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/dsm_authorize_title">
+            <intent-filter>
+                <action android:name="android.app.develop.action.APP_DELEGATION_AUTH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <provider
+            android:name=".feature.privilege.DsmCenterProvider"
+            android:authorities="${applicationId}.DSM_CENTER"
+            android:exported="true" />
+        <receiver
+            android:name=".feature.privilege.DsmPackageRemovedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
             </intent-filter>
         </receiver>
         <receiver

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dsm_grants">DSM Grants</string>
+    <string name="dsm_client_access">DSM client access</string>
+    <string name="dsm_grants_intro">Share selected Device Owner or Profile Owner capabilities with apps that implement Delegated Scopes Manager (DSM) v3.</string>
+    <string name="dsm_grants_user_scope">Grants apply only inside this Android user. A Profile Owner cannot use DSM to manage apps or AppOps in another user or profile.</string>
+    <string name="dsm_grants_not_owner">OwnDroid must be the active Device Owner or Profile Owner in this Android user before it can provide DSM grants.</string>
+    <string name="dsm_grants_count">%1$d of %2$d scopes granted</string>
+    <string name="dsm_grants_no_clients">No compatible DSM clients found. An app must advertise the DEVICE_DELEGATION receiver and declare its scopes in DSM metadata.</string>
+    <string name="dsm_grants_appops_note">AppOps scope can set or reset operation modes. It does not provide permission to read AppOps state; the client needs separate GET_APP_OPS_STATS access.</string>
+    <string name="dsm_grants_log_note">Network and security logging scopes transfer the corresponding log callbacks to the delegated app. Only grant them when that app is trusted.</string>
+    <string name="dsm_requested_scopes">Scopes requested by this application</string>
+    <string name="dsm_revoke_all">Revoke all scopes</string>
+    <string name="dsm_authorize_title">DSM authorization request</string>
+    <string name="dsm_authorize_explanation">Review the requesting application's identity and select only the administrative scopes you want to grant. OwnDroid will execute DSM operations on its behalf.</string>
+    <string name="save">Save</string>
+    <string name="ok">OK</string>
+</resources>

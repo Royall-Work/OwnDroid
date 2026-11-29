@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-delegation>
+    <uses-policies>
+        <delegation-app-restrictions />
+        <delegation-block-uninstall />
+        <delegation-cert-install />
+        <delegation-cert-selection />
+        <delegation-enable-system-app />
+        <delegation-install-existing-package />
+        <delegation-keep-uninstalled-packages />
+        <delegation-network-logging />
+        <delegation-package-access />
+        <delegation-permission-grant />
+        <delegation-security-logging />
+        <dsm-delegation-install-uninstall-app />
+        <dsm-delegation-set-app-ops />
+    </uses-policies>
+</device-delegation>
