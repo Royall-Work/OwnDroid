@@ -105,7 +105,12 @@ val dsmScopes = listOf(
     DsmScope(DSM_SCOPE_INSTALL_UNINSTALL, "Install and uninstall apps (DSM)", "Use OwnDroid as the package installer provider. System confirmation may still be required.", 23),
     DsmScope(DSM_SCOPE_SET_APP_OPS, "Set AppOps (DSM)", "Change or reset AppOps for apps in this Android user. Reading AppOps is not included.", 28)
 )
-data class DsmClient(val app: com.bintianqi.owndroid.utils.AppInfo, val requiredScopes: List<String>, val grantedScopes: Set<String>)
+data class DsmClient(
+    val app: com.bintianqi.owndroid.utils.AppInfo,
+    val requiredScopes: List<String>,
+    val grantedScopes: Set<String>,
+    val protectedNativeScopes: Set<String>
+)
 data class DsmOwnerState(
     val isOwner: Boolean = false, val isDeviceOwner: Boolean = false, val isProfileOwner: Boolean = false,
     val isOrgOwnedProfile: Boolean = false, val userId: Int = 0
@@ -129,12 +134,27 @@ class DsmGrantsRepository(context: Context) {
         if (!ownerState().isOwner) throw SecurityException("OwnDroid must be the active Device Owner or Profile Owner in this Android user.")
     }
 
+    private fun nativeScopesKey(packageName: String) = "native:$packageName"
+
+    private fun getNativeScopes(packageName: String): Set<String> =
+        if (VERSION.SDK_INT >= 26) dpm.getDelegatedScopes(admin, packageName).toSet() else emptySet()
+
     fun getGrantedScopes(packageName: String): Set<String> {
         requireOwner()
-        val result = linkedSetOf<String>()
-        if (VERSION.SDK_INT >= 26) result.addAll(dpm.getDelegatedScopes(admin, packageName))
-        result.addAll(prefs.getStringSet(packageName, emptySet()).orEmpty())
-        return result
+        return getNativeScopes(packageName) + prefs.getStringSet(packageName, emptySet()).orEmpty()
+    }
+
+    private fun createClient(
+        packageName: String,
+        info: android.content.pm.ApplicationInfo,
+        required: List<String>
+    ): DsmClient {
+        val native = getNativeScopes(packageName)
+        val managedNative = prefs.getStringSet(nativeScopesKey(packageName), emptySet()).orEmpty().intersect(native)
+        val custom = prefs.getStringSet(packageName, emptySet()).orEmpty()
+        return DsmClient(
+            getAppInfo(pm, info), required, native + custom, native - managedNative
+        )
     }
 
     fun getRequiredScopes(packageName: String): List<String> {
@@ -147,7 +167,7 @@ class DsmGrantsRepository(context: Context) {
         requireOwner()
         val flags = if (VERSION.SDK_INT >= 24) PackageManager.MATCH_DISABLED_COMPONENTS else 0
         val info = pm.getApplicationInfo(packageName, flags)
-        return DsmClient(getAppInfo(pm, info), getRequiredScopes(packageName), getGrantedScopes(packageName))
+        return createClient(packageName, info, getRequiredScopes(packageName))
     }
 
     fun getClients(): List<DsmClient> {
@@ -160,7 +180,7 @@ class DsmGrantsRepository(context: Context) {
                     val receiver = receivers.firstOrNull { it.activityInfo.packageName == packageName } ?: return@mapNotNull null
                     val required = readRequiredScopes(receiver)
                     if (required.isEmpty()) return@mapNotNull null
-                    DsmClient(getAppInfo(pm, info), required, getGrantedScopes(packageName))
+                    createClient(packageName, info, required)
                 } catch (_: Exception) { null }
             }.sortedBy { it.app.label.lowercase() }
     }
@@ -172,11 +192,25 @@ class DsmGrantsRepository(context: Context) {
         if (!declared.containsAll(granted)) throw SecurityException("A client can only receive scopes declared in its DSM metadata.")
         val owner = ownerState()
         val supported = granted.filter { isScopeSupported(it, owner) }.toSet()
-        val nativeScopes = supported.filter { id -> dsmScopes.any { it.id == id && !it.id.startsWith("dsm-") } }
+        val requestedNative = supported.filter { id -> dsmScopes.any { it.id == id && !it.id.startsWith("dsm-") } }.toSet()
         val customScopes = supported.filter { it == DSM_SCOPE_INSTALL_UNINSTALL || it == DSM_SCOPE_SET_APP_OPS }.toSet()
-        if (VERSION.SDK_INT >= 26) dpm.setDelegatedScopes(admin, packageName, nativeScopes)
-        else if (nativeScopes.isNotEmpty()) throw UnsupportedOperationException("Native delegated scopes require Android 8.0 or later.")
-        prefs.edit().putStringSet(packageName, customScopes).apply()
+        if (VERSION.SDK_INT >= 26) {
+            val existingNative = getNativeScopes(packageName)
+            val previouslyManaged = prefs.getStringSet(nativeScopesKey(packageName), emptySet()).orEmpty().intersect(existingNative)
+            val externallyManaged = existingNative - previouslyManaged
+            val stillManaged = previouslyManaged.intersect(requestedNative)
+            val newlyManaged = requestedNative - existingNative
+            val managedByDsm = stillManaged + newlyManaged
+            dpm.setDelegatedScopes(admin, packageName, (externallyManaged + requestedNative).toList())
+            prefs.edit()
+                .putStringSet(nativeScopesKey(packageName), managedByDsm)
+                .putStringSet(packageName, customScopes)
+                .apply()
+        } else {
+            if (requestedNative.isNotEmpty()) throw UnsupportedOperationException("Native delegated scopes require Android 8.0 or later.")
+            prefs.edit().putStringSet(nativeScopesKey(packageName), emptySet())
+                .putStringSet(packageName, customScopes).apply()
+        }
     }
 
     fun isScopeSupported(scope: String, owner: DsmOwnerState = ownerState()): Boolean {
@@ -203,7 +237,7 @@ class DsmGrantsRepository(context: Context) {
     }
 
     fun removeClient(packageName: String) {
-        prefs.edit().remove(packageName).apply()
+        prefs.edit().remove(packageName).remove(nativeScopesKey(packageName)).apply()
     }
 
     private fun queryReceivers(intent: Intent): List<ResolveInfo> =
@@ -363,7 +397,8 @@ fun DsmGrantsScreen(vm: DsmGrantsViewModel, onNavigateUp: () -> Unit) {
                 val definition = dsmScopes.firstOrNull { it.id == scopeId }
                 val granted = scopeId in selectedScopes
                 val supported = vm.isScopeSupported(scopeId)
-                val canChange = supported || granted
+                val protectedByOtherFeature = scopeId in client.protectedNativeScopes
+                val canChange = !protectedByOtherFeature && (supported || granted)
                 Row(Modifier.fillMaxWidth().clickable(enabled = canChange) {
                     if (granted) selectedScopes.remove(scopeId) else selectedScopes.add(scopeId)
                 }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -375,8 +410,14 @@ fun DsmGrantsScreen(vm: DsmGrantsViewModel, onNavigateUp: () -> Unit) {
                         Text(definition?.title ?: scopeId, style = typography.bodyLarge)
                         Text(scopeId, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
                         if (definition != null) Text(definition.description, style = typography.bodySmall, color = colorScheme.onSurfaceVariant)
-                        if (!supported) Text(vm.scopeUnavailableReason(scopeId) ?: stringResource(R.string.unsupported),
-                            style = typography.bodySmall, color = colorScheme.error)
+                        if (protectedByOtherFeature) Text(
+                            stringResource(R.string.dsm_scope_from_other),
+                            style = typography.bodySmall, color = colorScheme.onSurfaceVariant
+                        )
+                        else if (!supported) Text(
+                            vm.scopeUnavailableReason(scopeId) ?: stringResource(R.string.unsupported),
+                            style = typography.bodySmall, color = colorScheme.error
+                        )
                     }
                 }
             }
@@ -738,6 +779,7 @@ class DsmPackageRemovedReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_PACKAGE_REMOVED && intent.action != Intent.ACTION_PACKAGE_FULLY_REMOVED) return
         if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
         val packageName = intent.data?.schemeSpecificPart ?: return
-        context.getSharedPreferences("dsm-delegations", Context.MODE_PRIVATE).edit().remove(packageName).apply()
+        context.getSharedPreferences("dsm-delegations", Context.MODE_PRIVATE).edit()
+            .remove(packageName).remove("native:$packageName").apply()
     }
 }
