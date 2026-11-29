@@ -2,6 +2,7 @@ package com.bintianqi.owndroid.feature.applications
 
 import android.app.AppOpsManager
 import android.content.Context
+import android.os.Build.VERSION
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
@@ -111,10 +112,11 @@ object AppOpsCatalog {
             AppOpModeInfo(AppOpsManager.MODE_ERRORED, "deny", "Deny (Error)"),
             AppOpModeInfo(AppOpsManager.MODE_DEFAULT, "default", "Default")
         )
-        try {
-            val mode = AppOpsManager::class.java.getDeclaredField("MODE_FOREGROUND").getInt(null)
-            modes += AppOpModeInfo(mode, "foreground", "Foreground")
-        } catch (_: Exception) {}
+        if (VERSION.SDK_INT >= 29) {
+            modes += AppOpModeInfo(
+                AppOpsManager.MODE_FOREGROUND, "foreground", "Foreground"
+            )
+        }
         return modes.distinctBy { it.value }
     }
 
