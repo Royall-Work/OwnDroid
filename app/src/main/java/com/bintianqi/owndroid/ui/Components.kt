@@ -298,6 +298,7 @@ fun MyScaffold(
     onNavIconClicked: () -> Unit,
     horizonPadding: Dp = 16.dp,
     actions: @Composable RowScope.() -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -311,6 +312,7 @@ fun MyScaffold(
                 scrollBehavior = sb
             )
         },
+        floatingActionButton = floatingActionButton,
         contentWindowInsets = adaptiveInsets()
     ) { paddingValues ->
         Column(

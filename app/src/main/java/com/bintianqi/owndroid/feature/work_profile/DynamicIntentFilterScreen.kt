@@ -22,10 +22,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -194,6 +194,8 @@ fun AddDynamicIntentFilterScreen(
     var direction by rememberSaveable { mutableIntStateOf(3) }
     var includeNoMime by rememberSaveable { mutableStateOf(false) }
     var entryLoaded by rememberSaveable { mutableStateOf(params.editingId == -1) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(params.editingId, filtersLoaded) {
         if (params.editingId != -1 && filtersLoaded && !entryLoaded) {
@@ -222,7 +224,48 @@ fun AddDynamicIntentFilterScreen(
     val invalidMime = cleanMimeTypes.any { !isValidIntentMimeType(it) }
     val canSave = cleanActions.isNotEmpty() && !invalidMime && entryLoaded
 
-    MyScaffold(if (params.editingId == -1) R.string.add_filter else R.string.edit, navigateUp) {
+    MyScaffold(
+        if (params.editingId == -1) R.string.add_filter else R.string.edit,
+        navigateUp,
+        actions = {
+            if (params.editingId != -1) Box {
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, null) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(
+                        { Text(stringResource(R.string.delete)) },
+                        {
+                            confirmDelete = true
+                            menu = false
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null) }
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (canSave) {
+                        val options = DynamicIntentFilterOptions(
+                            cleanActions, cleanCategories, cleanMimeTypes, direction,
+                            includeNoMime && cleanMimeTypes.isNotEmpty()
+                        )
+                        if (params.editingId == -1) vm.addFilter(options)
+                        else vm.updateFilter(params.editingId, options)
+                        navigateUp()
+                    }
+                },
+                icon = { Icon(Icons.Default.Check, null) },
+                text = {
+                    Text(stringResource(if (params.editingId == -1) R.string.add else R.string.update))
+                },
+                containerColor = if (canSave) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (canSave) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    ) {
         DynamicStringListEditor(R.string.actions, actions, "Action", DynamicIntentSuggestionCatalog.actions)
         DynamicStringListEditor(R.string.categories, categories, "Category", DynamicIntentSuggestionCatalog.categories)
         DynamicStringListEditor(R.string.mime_types, mimeTypes, "MIME type", DynamicIntentSuggestionCatalog.mimeTypes)
@@ -264,34 +307,25 @@ fun AddDynamicIntentFilterScreen(
                 color = MaterialTheme.colorScheme.error
             )
         }
-        Button(
-            {
-                val options = DynamicIntentFilterOptions(
-                    cleanActions, cleanCategories, cleanMimeTypes, direction,
-                    includeNoMime && cleanMimeTypes.isNotEmpty()
-                )
-                if (params.editingId == -1) vm.addFilter(options)
-                else vm.updateFilter(params.editingId, options)
-                navigateUp()
-            },
-            Modifier.fillMaxWidth().padding(horizontal = HorizontalPadding, vertical = 6.dp),
-            enabled = canSave
-        ) {
-            Text(stringResource(if (params.editingId == -1) R.string.add else R.string.update))
-        }
 
-        if (params.editingId != -1) {
-            TextButton(
-                { vm.deleteEntry(params.editingId); navigateUp() },
-                Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Outlined.Delete, null)
-                Text(stringResource(R.string.delete))
-            }
-        }
     }
-}
 
+    if (confirmDelete) AlertDialog(
+        title = { Text(stringResource(R.string.delete)) },
+        text = { Text(stringResource(R.string.dynamic_filter_delete_confirmation)) },
+        onDismissRequest = { confirmDelete = false },
+        confirmButton = {
+            ConfirmTextButton {
+                confirmDelete = false
+                vm.deleteEntry(params.editingId)
+                navigateUp()
+            }
+        },
+        dismissButton = {
+            TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun DynamicStringListEditor(
