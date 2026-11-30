@@ -89,7 +89,16 @@ class AppChooserViewModel(val application: MyApplication, val ph: PrivilegeHelpe
     }
 
     fun onPackageRemoved(name: String) {
-        packagesState.update { list -> list.filterNot { it.info.name == name } }
+        viewModelScope.launch(Dispatchers.IO) {
+            val entry = getAppStatus(application, ph, name)
+            packagesState.update { list ->
+                if (entry == null || entry.info.flags and ApplicationInfo.FLAG_INSTALLED == 0) {
+                    list.filterNot { it.info.name == name }
+                } else {
+                    list.map { if (it.info.name == name) entry else it }
+                }
+            }
+        }
     }
 
     fun updateAppState(name: String) {
