@@ -2,17 +2,19 @@ package com.bintianqi.owndroid.feature.work_profile
 
 import android.accounts.Account
 import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build.VERSION
 import androidx.lifecycle.ViewModel
-import com.bintianqi.owndroid.utils.MyAdminComponent
+import com.bintianqi.owndroid.BuildConfig
+import com.bintianqi.owndroid.Receiver
 
 class CreateWorkProfileViewModel : ViewModel() {
     fun createIntent(options: CreateWorkProfileOptions): Intent {
         val intent = Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)
         intent.putExtra(
             DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,
-            MyAdminComponent
+            ComponentName(BuildConfig.APPLICATION_ID, Receiver::class.java.name)
         )
         if (options.migrateAccount) {
             intent.putExtra(
