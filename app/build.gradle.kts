@@ -24,7 +24,7 @@ android {
     lint.disable += "All"
 
     defaultConfig {
-        applicationId = "com.bintianqi.owndroid"
+        applicationId = "com.bintianqi.owndroid.royall"
         minSdk = 23
         targetSdk = 37
         versionCode = 49

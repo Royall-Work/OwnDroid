@@ -118,7 +118,7 @@ fun String.hash(): String {
     return md.digest(this.encodeToByteArray()).toHexString()
 }
 
-val MyAdminComponent = ComponentName.unflattenFromString("com.bintianqi.owndroid/.Receiver")!!
+val MyAdminComponent = ComponentName("com.bintianqi.owndroid.royall", "com.bintianqi.owndroid.Receiver")
 
 
 @OptIn(ExperimentalStdlibApi::class)
@@ -235,7 +235,7 @@ fun uninstallPackage(
     application: MyApplication, privilegeHelper: PrivilegeHelper,
     packageName: String, onComplete: (String?) -> Unit
 ) {
-    val action = "com.bintianqi.owndroid.action.PACKAGE_UNINSTALLED.${java.util.UUID.randomUUID()}"
+    val action = "${application.packageName}.action.PACKAGE_UNINSTALLED.${java.util.UUID.randomUUID()}"
     val completed = java.util.concurrent.atomic.AtomicBoolean(false)
     var receiverRegistered = false
     lateinit var receiver: BroadcastReceiver
