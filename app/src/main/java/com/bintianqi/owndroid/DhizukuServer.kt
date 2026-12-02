@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.bintianqi.owndroid.feature.privilege.DhizukuClientInfo
 import com.bintianqi.owndroid.ui.screen.AppLockDialog
 import com.bintianqi.owndroid.ui.theme.OwnDroidTheme
-import com.bintianqi.owndroid.utils.MyAdminComponent
 import com.bintianqi.owndroid.utils.getPackageSignature
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.rosan.dhizuku.aidl.IDhizukuClient
@@ -42,9 +41,12 @@ private const val TAG = "DhizukuServer"
 class MyDhizukuProvider : DhizukuProvider() {
     override fun onCreateService(client: IDhizukuClient): DhizukuService? {
         Log.d(TAG, "Creating MyDhizukuService")
-        val settingsRepo = (context!!.applicationContext as MyApplication).container.settingsRepo
+        val providerContext = context ?: return null
+        val settingsRepo = (providerContext.applicationContext as MyApplication).container.settingsRepo
         return if (settingsRepo.data.privilege.dhizukuServer)
-            MyDhizukuService(context!!, MyAdminComponent, client) else null
+            MyDhizukuService(
+                providerContext, ComponentName(providerContext, Receiver::class.java), client
+            ) else null
     }
 }
 

@@ -18,7 +18,6 @@ import com.bintianqi.owndroid.PrivilegeHelper
 import com.bintianqi.owndroid.R
 import com.bintianqi.owndroid.feature.settings.SettingsRepository
 import com.bintianqi.owndroid.utils.DhizukuError
-import com.bintianqi.owndroid.utils.MyAdminComponent
 import com.bintianqi.owndroid.utils.MyRootService
 import com.bintianqi.owndroid.utils.PrivilegeStatus
 import com.bintianqi.owndroid.utils.ToastChannel
@@ -88,7 +87,7 @@ class WorkingModesViewModel(
 
     @RequiresApi(28)
     fun activateDoByDhizuku(callback: (Boolean, String?) -> Unit) = ph.safeDpmCall {
-        dpm.transferOwnership(dar, MyAdminComponent, null)
+        dpm.transferOwnership(dar, ph.myDar, null)
         sr.update { it.privilege.dhizuku = false }
         ph.dhizuku = false
         updateStatus()
@@ -148,7 +147,7 @@ class WorkingModesViewModel(
             if (ps.value.device) {
                 ph.myDpm.clearDeviceOwnerApp(application.packageName)
             } else if (Build.VERSION.SDK_INT >= 24) {
-                ph.myDpm.clearProfileOwner(MyAdminComponent)
+                ph.myDpm.clearProfileOwner(ph.myDar)
             }
         }
         updateStatus()

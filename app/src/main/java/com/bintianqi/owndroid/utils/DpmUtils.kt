@@ -10,7 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.IPackageInstaller
 import android.content.pm.PackageInstaller
-import android.os.Binder
+import android.os.Process
 import android.os.Build.VERSION
 import android.os.IBinder
 import android.os.UserHandle
@@ -19,6 +19,7 @@ import android.util.Log
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import com.bintianqi.owndroid.ActivationService
+import com.bintianqi.owndroid.BuildConfig
 import com.bintianqi.owndroid.MyApplication
 import com.bintianqi.owndroid.PrivilegeHelper
 import com.bintianqi.owndroid.R
@@ -101,8 +102,9 @@ fun retrieveNetworkLogs(app: MyApplication, token: Long) {
     }
 }
 
-val activateOrgProfileCommand = "dpm mark-profile-owner-on-organization-owned-device --user " +
-        "${Binder.getCallingUid() / 100000} com.bintianqi.owndroid/com.bintianqi.owndroid.Receiver"
+val activateOrgProfileCommand: String
+    get() = "dpm mark-profile-owner-on-organization-owned-device --user " +
+            "${Process.myUid() / 100000} ${BuildConfig.APPLICATION_ID}/com.bintianqi.owndroid.Receiver"
 
 @RequiresApi(24)
 fun retrieveSecurityLogs(app: MyApplication) {
@@ -200,7 +202,8 @@ fun doUserOperationWithContext(
     }
 }
 
-const val ACTIVATE_DEVICE_OWNER_COMMAND = "dpm set-device-owner com.bintianqi.owndroid/.Receiver"
+val activateDeviceOwnerCommand: String
+    get() = "dpm set-device-owner ${BuildConfig.APPLICATION_ID}/com.bintianqi.owndroid.Receiver"
 
 class PrivilegeStatus(
     val device: Boolean = false,
