@@ -31,6 +31,18 @@ android {
         versionName = "8.4.1"
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("original") {
+            dimension = "edition"
+            applicationId = "com.bintianqi.owndroid"
+        }
+        create("royall") {
+            dimension = "edition"
+            applicationId = "com.bintianqi.owndroid.royall"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

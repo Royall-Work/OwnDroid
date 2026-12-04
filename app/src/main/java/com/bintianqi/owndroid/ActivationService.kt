@@ -8,7 +8,7 @@ import android.os.Process
 import android.os.ServiceManager
 import android.util.Log
 import androidx.annotation.Keep
-import com.bintianqi.owndroid.utils.ACTIVATE_DEVICE_OWNER_COMMAND
+import com.bintianqi.owndroid.utils.activateDeviceOwnerCommand
 import kotlin.system.exitProcess
 
 @Keep
@@ -47,7 +47,7 @@ class ActivationService : IActivationService.Stub() {
         if (bypassed) forceUpdateSetupComplete()
 
         Log.d(TAG, "Setting device owner")
-        val setOwnerResult = execute(ACTIVATE_DEVICE_OWNER_COMMAND)
+        val setOwnerResult = execute(activateDeviceOwnerCommand)
 
         if (bypassed) {
             Log.d(TAG, "Restoring user_setup_complete")

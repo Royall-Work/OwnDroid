@@ -60,7 +60,7 @@ import com.bintianqi.owndroid.ui.CircularProgressDialog
 import com.bintianqi.owndroid.ui.ConfirmTextButton
 import com.bintianqi.owndroid.ui.NavIcon
 import com.bintianqi.owndroid.ui.navigation.Destination
-import com.bintianqi.owndroid.utils.ACTIVATE_DEVICE_OWNER_COMMAND
+import com.bintianqi.owndroid.utils.activateDeviceOwnerCommand
 import com.bintianqi.owndroid.utils.HorizontalPadding
 import com.bintianqi.owndroid.utils.activateOrgProfileCommand
 import com.bintianqi.owndroid.utils.adaptiveInsets
@@ -333,7 +333,7 @@ fun WorkModesScreen(
         if (dialog == 5) AlertDialog(
             text = {
                 SelectionContainer {
-                    Text(ACTIVATE_DEVICE_OWNER_COMMAND)
+                    Text(activateDeviceOwnerCommand)
                 }
             },
             confirmButton = {
