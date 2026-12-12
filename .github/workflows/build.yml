@@ -25,7 +25,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Build Signed APK (PKCS12)
+      - name: Build Signed APKs (PKCS12)
         env:
           KEY_BASE64: ${{ secrets.KEY_BASE64 }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -48,14 +48,15 @@ jobs:
 
           echo "Certificate alias detected."
 
-          ./gradlew clean assembleRelease \
+          ./gradlew clean assembleOriginalRelease assembleRoyallRelease \
             -PStoreFile="$GITHUB_WORKSPACE/app/release.p12" \
             -PStoreType=PKCS12 \
             -PStorePassword="$KEY_PASSWORD" \
             -PKeyPassword="$KEY_PASSWORD" \
             -PKeyAlias="$ALIAS"
 
-          test -s app/build/outputs/apk/release/app-release.apk
+          test -s app/build/outputs/apk/original/release/app-original-release.apk
+          test -s app/build/outputs/apk/royall/release/app-royall-release.apk
 
       - name: Prepare Numbered Release
         id: release
@@ -75,13 +76,16 @@ jobs:
 
           NAME="OwnerRoyall#$NEXT"
           TAG="ownerroyall-$NEXT"
-          APK="$NAME.apk"
+          ORIGINAL="OwnerRoyall#${NEXT}-Original.apk"
+          ROYALL="OwnerRoyall#${NEXT}-Royall.apk"
 
-          mv app/build/outputs/apk/release/app-release.apk "$APK"
+          cp app/build/outputs/apk/original/release/app-original-release.apk "$ORIGINAL"
+          cp app/build/outputs/apk/royall/release/app-royall-release.apk "$ROYALL"
 
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "original=$ORIGINAL" >> "$GITHUB_OUTPUT"
+          echo "royall=$ROYALL" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
@@ -90,8 +94,14 @@ jobs:
           tag_name: ${{ steps.release.outputs.tag }}
           name: ${{ steps.release.outputs.name }}
           target_commitish: ${{ github.sha }}
-          files: ${{ steps.release.outputs.apk }}
+          files: |
+            ${{ steps.release.outputs.original }}
+            ${{ steps.release.outputs.royall }}
           body: |
             Automated signed APK build.
+
+            Assets:
+            - Original APK
+            - Royall APK
 
             Commit: ${{ github.sha }}
