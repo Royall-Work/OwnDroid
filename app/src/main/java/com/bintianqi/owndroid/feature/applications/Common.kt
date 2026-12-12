@@ -339,6 +339,7 @@ fun getAppStatus(
     } catch (_: PackageManager.NameNotFoundException) {
         return null
     }
+
     var hasMc = hasManifestRestrictions(context, packageName)
     var mcModified = false
     var suspended = false
@@ -346,6 +347,8 @@ fun getAppStatus(
     var ub = false
     var ucd = false
     var mdd = false
+
+    // Read every policy independently so one failing query cannot hide the other policy states.
     try {
         ph.safeDpmCall {
             val bundle = dpm.getApplicationRestrictions(dar, packageName)
@@ -353,21 +356,29 @@ fun getAppStatus(
             mcModified = bundle.size() > 0
         }
     } catch (_: Exception) {}
+
+    if (Build.VERSION.SDK_INT >= 24) {
+        try {
+            ph.safeDpmCall { suspended = dpm.isPackageSuspended(dar, packageName) }
+        } catch (_: Exception) {}
+    }
     try {
-        ph.safeDpmCall {
-            if (Build.VERSION.SDK_INT >= 24) {
-                suspended = dpm.isPackageSuspended(dar, packageName)
-            }
-            hidden = dpm.isApplicationHidden(dar, packageName)
-            ub = dpm.isUninstallBlocked(dar, packageName)
-            if (Build.VERSION.SDK_INT >= 30) {
-                ucd = packageName in dpm.getUserControlDisabledPackages(dar)
-            }
-            if (Build.VERSION.SDK_INT >= 28) {
-                mdd = packageName in dpm.getMeteredDataDisabledPackages(dar)
-            }
-        }
+        ph.safeDpmCall { hidden = dpm.isApplicationHidden(dar, packageName) }
     } catch (_: Exception) {}
+    try {
+        ph.safeDpmCall { ub = dpm.isUninstallBlocked(dar, packageName) }
+    } catch (_: Exception) {}
+    if (Build.VERSION.SDK_INT >= 30) {
+        try {
+            ph.safeDpmCall { ucd = packageName in dpm.getUserControlDisabledPackages(dar) }
+        } catch (_: Exception) {}
+    }
+    if (Build.VERSION.SDK_INT >= 28) {
+        try {
+            ph.safeDpmCall { mdd = packageName in dpm.getMeteredDataDisabledPackages(dar) }
+        } catch (_: Exception) {}
+    }
+
     return AppChooserEntry(
         appInfo, hasMc, mcModified, suspended, hidden, ub, ucd, mdd,
         Manifest.permission.INTERNET in (pkgInfo.requestedPermissions ?: emptyArray()),

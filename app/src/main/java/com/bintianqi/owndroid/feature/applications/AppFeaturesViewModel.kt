@@ -2,6 +2,7 @@ package com.bintianqi.owndroid.feature.applications
 
 import android.app.admin.DevicePolicyManager
 import android.app.admin.PackagePolicy
+import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
@@ -27,11 +28,83 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private val userControlPolicyLock = Any()
+
+
+
 class AppFeaturesViewModel(
     val application: MyApplication, val ph: PrivilegeHelper,
     val privilegeState: StateFlow<PrivilegeStatus>,
     val toastChannel: ToastChannel, val settingsRepo: SettingsRepository
 ) : ViewModel() {
+
+    private val policyStatePrefs by lazy {
+        application.getSharedPreferences("application_policy_state", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun ucdPolicyKey(dar: ComponentName) =
+        "user_control_disabled:" + dar.flattenToString()
+
+    /**
+     * Android 14+ returns the resolved union of every admin's UCD policy. Keep this DPC's
+     * contribution locally so future changes never copy another admin's packages into our policy.
+     * On first use, the currently resolved list is the only migration baseline available.
+     */
+    private fun getOwnedUcdPackages(dpm: DevicePolicyManager, dar: ComponentName): List<String> {
+        val key = ucdPolicyKey(dar)
+        val stored = policyStatePrefs.getStringSet(key, null)
+        if (stored != null) {
+            val owned = stored.toList()
+            val effective = dpm.getUserControlDisabledPackages(dar).toSet()
+            if (owned.any { it !in effective }) {
+                // Recover our policy if the process was stopped during a temporary removal.
+                dpm.setUserControlDisabledPackages(dar, owned)
+            }
+            return owned
+        }
+        val initial = dpm.getUserControlDisabledPackages(dar).distinct()
+        policyStatePrefs.edit().putStringSet(key, initial.toSet()).commit()
+        return initial
+    }
+
+    private fun saveOwnedUcdPackages(dar: ComponentName, packages: Collection<String>) {
+        policyStatePrefs.edit()
+            .putStringSet(ucdPolicyKey(dar), packages.toSet())
+            .commit()
+    }
+
+    private fun <T> withUserControlTemporarilyRemoved(
+        dpm: DevicePolicyManager, dar: ComponentName,
+        packages: Collection<String>, action: () -> T
+    ): T = synchronized(userControlPolicyLock) {
+        if (Build.VERSION.SDK_INT < 30 || packages.isEmpty()) return@synchronized action()
+        val targets = packages.toSet()
+        val original = getOwnedUcdPackages(dpm, dar)
+        val removed = original.filter { it in targets }
+        if (removed.isEmpty()) return@synchronized action()
+        val temporary = original.filterNot { it in targets }
+        try {
+            dpm.setUserControlDisabledPackages(dar, temporary)
+
+            // The effective policy can still contain a target when another admin protects it.
+            val stillProtected = dpm.getUserControlDisabledPackages(dar).toSet()
+                .intersect(removed.toSet())
+            check(stillProtected.isEmpty()) {
+                "User control is still disabled by another active policy: $stillProtected"
+            }
+            action()
+        } finally {
+            dpm.setUserControlDisabledPackages(dar, original)
+            saveOwnedUcdPackages(dar, original)
+            val restored = dpm.getUserControlDisabledPackages(dar).toSet()
+            check(removed.all { it in restored }) {
+                "Could not restore user-control policy for: " +
+                        removed.filterNot { it in restored }
+            }
+        }
+    }
+
+
     val pm = application.packageManager!!
 
     val suspendedPackages = MutableStateFlow(emptyList<String>())
@@ -50,10 +123,84 @@ class AppFeaturesViewModel(
 
     @RequiresApi(24)
     fun setPackageSuspended(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        val failedPackages = dpm.setPackagesSuspended(dar, packages.toTypedArray(), status)
-        suspendedPackages.update { list ->
-            list.plusOrMinus(status, packages.filter { it !in failedPackages })
+        val names = packages.distinct()
+        if (names.isEmpty()) return@safeDpmCall
+        val hiddenBefore = names.filter { name ->
+            try {
+                dpm.isApplicationHidden(dar, name)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
+            }
         }
+        try {
+            withUserControlTemporarilyRemoved(dpm, dar, names) {
+                try {
+                    hiddenBefore.forEach { name ->
+                        dpm.setApplicationHidden(dar, name, false)
+                    }
+                    dpm.setPackagesSuspended(dar, names.toTypedArray(), status)
+                } finally {
+                    // Suspension must be independent of the package's original hidden state.
+                    hiddenBefore.forEach { name ->
+                        try {
+                            dpm.setApplicationHidden(dar, name, true)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        val actual = mutableMapOf<String, Boolean>()
+        names.forEach { name ->
+            try {
+                actual[name] = dpm.isPackageSuspended(dar, name)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        val actualHidden = mutableMapOf<String, Boolean>()
+        hiddenBefore.forEach { name ->
+            try {
+                actualHidden[name] = dpm.isApplicationHidden(dar, name)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        if (actualHidden.isNotEmpty()) {
+            hiddenPackages.update { current ->
+                val updated = current.toMutableSet()
+                actualHidden.forEach { (name, hidden) ->
+                    if (hidden) updated.add(name) else updated.remove(name)
+                }
+                updated.toList()
+            }
+        }
+        if (actual.isNotEmpty() || actualHidden.isNotEmpty()) {
+            suspendedPackages.update { current ->
+                val updated = current.toMutableSet()
+                actual.forEach { (name, suspended) ->
+                    if (suspended) updated.add(name) else updated.remove(name)
+                }
+                updated.toList()
+            }
+            updateAllPackageEntries(names) { entry ->
+                val suspended = actual[entry.info.name] ?: entry.suspended
+                val hidden = actualHidden[entry.info.name] ?: entry.hidden
+                AppChooserEntry(
+                    entry.info, entry.hasMc, entry.mcModified, suspended, hidden, entry.ub,
+                    entry.ucd, entry.mdd, entry.internet, entry.installTime, entry.updateTime
+                )
+            }
+        }
+        toastChannel.sendStatus(
+            actual.size == names.size && actual.values.all { it == status } &&
+                    hiddenBefore.all { actualHidden[it] == true }
+        )
     }
 
     val hiddenPackages = MutableStateFlow(emptyList<String>())
@@ -68,26 +215,50 @@ class AppFeaturesViewModel(
     }
 
     fun setPackageHidden(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        var ucdPackages = emptyList<String>()
-        if (Build.VERSION.SDK_INT >= 30) {
-            // Remove them from user control disabled packages,
-            // or setting package hidden status will fail
-            ucdPackages = dpm.getUserControlDisabledPackages(dar)
-            if (packages.any { it in ucdPackages }) {
-                dpm.setUserControlDisabledPackages(dar, ucdPackages.filter { it !in packages })
+        val names = packages.distinct()
+        if (names.isEmpty()) return@safeDpmCall
+        try {
+            withUserControlTemporarilyRemoved(dpm, dar, names) {
+                names.forEach { name ->
+                    try {
+                        // Reset first when hiding: some Android builds reject a hide request for
+                        // a package that was already hidden while user control was disabled.
+                        if (status) dpm.setApplicationHidden(dar, name, false)
+                        dpm.setApplicationHidden(dar, name, status)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        val actual = mutableMapOf<String, Boolean>()
+        names.forEach { name ->
+            try {
+                actual[name] = dpm.isApplicationHidden(dar, name)
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
-        for (name in packages) {
-            // After enabling ucd, we can't hide that package directly, even ucd is disabled.
-            // We have to unhide that package even if it's currently not hidden.
-            // This might be a system bug, but we provide a workaround here.
-            if (status) dpm.setApplicationHidden(dar, name, false)
-            val result = dpm.setApplicationHidden(dar, name, status)
-            if (result) hiddenPackages.update { it.plusOrMinus(status, name) }
+        if (actual.isNotEmpty()) {
+            hiddenPackages.update { current ->
+                val updated = current.toMutableSet()
+                actual.forEach { (name, hidden) ->
+                    if (hidden) updated.add(name) else updated.remove(name)
+                }
+                updated.toList()
+            }
+            updateAllPackageEntries(names) { entry ->
+                val value = actual[entry.info.name] ?: entry.hidden
+                AppChooserEntry(
+                    entry.info, entry.hasMc, entry.mcModified, entry.suspended, value, entry.ub,
+                    entry.ucd, entry.mdd, entry.internet, entry.installTime, entry.updateTime
+                )
+            }
         }
-        if (Build.VERSION.SDK_INT >= 30 && packages.any { it in ucdPackages }) {
-            dpm.setUserControlDisabledPackages(dar, ucdPackages) // Restore
-        }
+        toastChannel.sendStatus(actual.size == names.size && actual.values.all { it == status })
     }
 
     // Uninstall blocked packages
@@ -105,11 +276,36 @@ class AppFeaturesViewModel(
     fun setPackageUb(packages: List<String>, status: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             ph.safeDpmCall {
-                for (name in packages) {
-                    dpm.setUninstallBlocked(dar, name, status)
-                    val succeed = dpm.isUninstallBlocked(dar, name) == status
-                    if (succeed) ubPackages.update { it.plusOrMinus(status, name) }
+                val names = packages.distinct()
+                val actual = mutableMapOf<String, Boolean>()
+                names.forEach { name ->
+                    try {
+                        dpm.setUninstallBlocked(dar, name, status)
+                        actual[name] = dpm.isUninstallBlocked(dar, name)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
                 }
+                if (actual.isNotEmpty()) {
+                    ubPackages.update { current ->
+                        val updated = current.toMutableSet()
+                        actual.forEach { (name, blocked) ->
+                            if (blocked) updated.add(name) else updated.remove(name)
+                        }
+                        updated.toList()
+                    }
+                    updateAllPackageEntries(names) { entry ->
+                        val value = actual[entry.info.name] ?: entry.ub
+                        AppChooserEntry(
+                            entry.info, entry.hasMc, entry.mcModified, entry.suspended,
+                            entry.hidden, value, entry.ucd, entry.mdd, entry.internet,
+                            entry.installTime, entry.updateTime
+                        )
+                    }
+                }
+                toastChannel.sendStatus(
+                    actual.size == names.size && actual.values.all { it == status }
+                )
             }
         }
     }
@@ -118,18 +314,40 @@ class AppFeaturesViewModel(
     val ucdPackages = MutableStateFlow(emptyList<String>())
 
     @RequiresApi(30)
-    fun getUcdPackages() = ph.safeDpmCall {
-        ucdPackages.value = dpm.getUserControlDisabledPackages(dar).distinct()
+    fun getUcdPackages() = synchronized(userControlPolicyLock) {
+        ph.safeDpmCall {
+            getOwnedUcdPackages(dpm, dar)
+            ucdPackages.value = dpm.getUserControlDisabledPackages(dar).distinct()
+        }
     }
 
     @RequiresApi(30)
-    fun setPackageUcd(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        dpm.setUserControlDisabledPackages(
-            dar,
-            ucdPackages.value.plusOrMinus(status, packages)
-        )
-        getUcdPackages()
-    }
+    fun setPackageUcd(packages: List<String>, status: Boolean) =
+        synchronized(userControlPolicyLock) {
+            ph.safeDpmCall {
+                val names = packages.distinct()
+                if (names.isEmpty()) return@safeDpmCall
+                val owned = getOwnedUcdPackages(dpm, dar)
+                val desired = owned.plusOrMinus(status, names).distinct()
+                saveOwnedUcdPackages(dar, desired)
+                try {
+                    dpm.setUserControlDisabledPackages(dar, desired)
+                } catch (e: Exception) {
+                    saveOwnedUcdPackages(dar, owned)
+                    throw e
+                }
+                val actual = dpm.getUserControlDisabledPackages(dar).distinct()
+                ucdPackages.value = actual
+                updateAllPackageEntries(names) { entry ->
+                    val value = entry.info.name in actual
+                    AppChooserEntry(
+                        entry.info, entry.hasMc, entry.mcModified, entry.suspended, entry.hidden,
+                        entry.ub, value, entry.mdd, entry.internet, entry.installTime, entry.updateTime
+                    )
+                }
+                toastChannel.sendStatus(names.all { (it in actual) == status })
+            }
+        }
 
     val availablePermissions = MutableStateFlow(emptyList<PermissionItem>())
 
@@ -249,10 +467,93 @@ class AppFeaturesViewModel(
 
     @RequiresApi(28)
     fun setPackageMdd(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        dpm.setMeteredDataDisabledPackages(
-            dar, mddPackages.value.plusOrMinus(status, packages)
+        val names = packages.distinct()
+        if (names.isEmpty()) return@safeDpmCall
+
+        // The platform rejects hidden packages from the metered-data list as unavailable.
+        // Unhide both the requested packages and existing restricted packages while applying
+        // the complete list, otherwise changing one hidden app could silently drop other entries.
+        val current = dpm.getMeteredDataDisabledPackages(dar).distinct()
+        val completeList = current.plusOrMinus(status, names).distinct()
+        val packagesToUnhide = (current + names).distinct()
+        val hiddenBefore = packagesToUnhide.filter { name ->
+            try {
+                dpm.isApplicationHidden(dar, name)
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
+            }
+        }
+        val rejected = mutableSetOf<String>()
+
+        try {
+            withUserControlTemporarilyRemoved(dpm, dar, hiddenBefore) {
+                try {
+                    hiddenBefore.forEach { name ->
+                        try {
+                            dpm.setApplicationHidden(dar, name, false)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            rejected.add(name)
+                        }
+                    }
+                    rejected.addAll(dpm.setMeteredDataDisabledPackages(dar, completeList))
+                } finally {
+                    // Restore visibility before the UCD policy is restored.
+                    hiddenBefore.forEach { name ->
+                        try {
+                            dpm.setApplicationHidden(dar, name, true)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            rejected.add(name)
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            rejected.addAll(names)
+        }
+
+        val actualMdd = try {
+            dpm.getMeteredDataDisabledPackages(dar).distinct()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            current
+        }
+        mddPackages.value = actualMdd
+
+        val actualHidden = mutableMapOf<String, Boolean>()
+        hiddenBefore.forEach { name ->
+            try {
+                actualHidden[name] = dpm.isApplicationHidden(dar, name)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        if (actualHidden.isNotEmpty()) {
+            hiddenPackages.update { currentHidden ->
+                val updated = currentHidden.toMutableSet()
+                actualHidden.forEach { (name, hidden) ->
+                    if (hidden) updated.add(name) else updated.remove(name)
+                }
+                updated.toList()
+            }
+        }
+
+        updateAllPackageEntries(names + hiddenBefore) { entry ->
+            val hidden = actualHidden[entry.info.name] ?: entry.hidden
+            val meteredDisabled = entry.info.name in actualMdd
+            AppChooserEntry(
+                entry.info, entry.hasMc, entry.mcModified, entry.suspended, hidden, entry.ub,
+                entry.ucd, meteredDisabled, entry.internet, entry.installTime, entry.updateTime
+            )
+        }
+        toastChannel.sendStatus(
+            actualMdd.toSet() == completeList.toSet() &&
+                    hiddenBefore.all { actualHidden[it] == true } &&
+                    rejected.none { it in names }
         )
-        getMddPackages()
     }
 
     // Keep uninstalled packages
@@ -265,10 +566,14 @@ class AppFeaturesViewModel(
 
     @RequiresApi(28)
     fun setPackageKu(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        dpm.setKeepUninstalledPackages(
-            dar, kuPackages.value.plusOrMinus(status, packages)
-        )
-        getKuPackages()
+        val names = packages.distinct()
+        if (names.isEmpty()) return@safeDpmCall
+        val desired = (dpm.getKeepUninstalledPackages(dar) ?: emptyList())
+            .plusOrMinus(status, names).distinct()
+        dpm.setKeepUninstalledPackages(dar, desired)
+        val actual = dpm.getKeepUninstalledPackages(dar)?.distinct() ?: emptyList()
+        kuPackages.value = actual
+        toastChannel.sendStatus(names.all { (it in actual) == status })
     }
 
     // Cross profile packages
@@ -281,11 +586,15 @@ class AppFeaturesViewModel(
 
     @RequiresApi(30)
     fun setPackageCp(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        dpm.setCrossProfilePackages(
-            dar,
-            cpPackages.value.plusOrMinus(status, packages).toSet()
-        )
-        getCpPackages()
+        val names = packages.distinct()
+        if (names.isEmpty()) return@safeDpmCall
+        val desired = dpm.getCrossProfilePackages(dar).toMutableSet().apply {
+            if (status) addAll(names) else removeAll(names.toSet())
+        }
+        dpm.setCrossProfilePackages(dar, desired)
+        val actual = dpm.getCrossProfilePackages(dar).toSet()
+        cpPackages.value = actual.toList()
+        toastChannel.sendStatus(names.all { (it in actual) == status })
     }
 
     // Cross-profile widget providers
@@ -295,14 +604,15 @@ class AppFeaturesViewModel(
     }
 
     fun setCpwProvider(packages: List<String>, status: Boolean) = ph.safeDpmCall {
-        for (name in packages) {
-            if (status) {
-                dpm.addCrossProfileWidgetProvider(dar, name)
-            } else {
-                dpm.removeCrossProfileWidgetProvider(dar, name)
-            }
+        val names = packages.distinct()
+        if (names.isEmpty()) return@safeDpmCall
+        names.forEach { name ->
+            if (status) dpm.addCrossProfileWidgetProvider(dar, name)
+            else dpm.removeCrossProfileWidgetProvider(dar, name)
         }
-        getCpwProviders()
+        val actual = dpm.getCrossProfileWidgetProviders(dar).distinct()
+        cpwProviders.value = actual
+        toastChannel.sendStatus(names.all { (it in actual) == status })
     }
 
     @RequiresApi(28)
@@ -431,17 +741,31 @@ class AppFeaturesViewModel(
         if (getAllPkgJob?.isCompleted == false) return
         getAllPkgJob = viewModelScope.launch(Dispatchers.IO) {
             val apps = application.packageManager.getInstalledApplications(getInstalledAppsFlags)
-            val appNames = apps.mapTo(HashSet()) { it.packageName }
-            val currentNames = allPackagesState.value.mapTo(HashSet()) { it.info.name }
-            if (appNames == currentNames) return@launch
-            allPackagesState.value = emptyList()
             apps.sortBy { it.flags and ApplicationInfo.FLAG_SYSTEM }
-            apps.forEach { app ->
-                launch(Dispatchers.IO) {
-                    getAppStatus(application, ph, app.packageName)?.let { entry ->
-                        allPackagesState.update { it + entry }
+            val entries = kotlinx.coroutines.coroutineScope {
+                apps.map { app ->
+                    async(Dispatchers.IO) {
+                        try {
+                            getAppStatus(application, ph, app.packageName)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            null
+                        }
                     }
-                }
+                }.let { jobs -> kotlinx.coroutines.awaitAll(*jobs.toTypedArray()) }
+            }.filterNotNull()
+            allPackagesState.value = entries
+        }
+    }
+
+    private fun updateAllPackageEntries(
+        packages: Collection<String>, transform: (AppChooserEntry) -> AppChooserEntry
+    ) {
+        val targets = packages.toSet()
+        if (targets.isEmpty()) return
+        allPackagesState.update { entries ->
+            entries.map { entry ->
+                if (entry.info.name in targets) transform(entry) else entry
             }
         }
     }
